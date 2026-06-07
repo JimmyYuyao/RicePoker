@@ -1,0 +1,442 @@
+{
+  "source": "牌库.txt",
+  "outputDir": "assets\\poker_cards",
+  "count": 54,
+  "downloaded": 54,
+  "skipped": 0,
+  "failed": 0,
+  "items": [
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\AS.jpg",
+      "bytes": 67092,
+      "cardCode": "AS",
+      "sourceIndex": 5,
+      "url": "https://i2.hdslb.com/bfs/article/72f85a13fa7c8fd640ec46e636e770411a64471c.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\2S.jpg",
+      "bytes": 27545,
+      "cardCode": "2S",
+      "sourceIndex": 6,
+      "url": "https://i2.hdslb.com/bfs/article/5e4278123f9d5d5cc9c1987dcea4464782496b4c.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\3S.jpg",
+      "bytes": 30308,
+      "cardCode": "3S",
+      "sourceIndex": 7,
+      "url": "https://i2.hdslb.com/bfs/article/e0900e942b5e43d452f2bb62406824d449a6610d.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\4S.jpg",
+      "bytes": 40521,
+      "cardCode": "4S",
+      "sourceIndex": 8,
+      "url": "https://i2.hdslb.com/bfs/article/1969527b8f9bb572338737a0a440578c75e87400.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\5S.jpg",
+      "bytes": 52883,
+      "cardCode": "5S",
+      "sourceIndex": 9,
+      "url": "https://i2.hdslb.com/bfs/article/899840f94596782eda9e60568629062d78d7c9d0.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\6S.jpg",
+      "bytes": 48896,
+      "cardCode": "6S",
+      "sourceIndex": 10,
+      "url": "https://i2.hdslb.com/bfs/article/838f80c7add26ef81d0df34d652e812a79bf81f2.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\7S.jpg",
+      "bytes": 65294,
+      "cardCode": "7S",
+      "sourceIndex": 11,
+      "url": "https://i2.hdslb.com/bfs/article/02c6c08ee4b7b8d78e23348cfa790f2603f9804d.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\8S.jpg",
+      "bytes": 75045,
+      "cardCode": "8S",
+      "sourceIndex": 12,
+      "url": "https://i2.hdslb.com/bfs/article/38b779ec376a7999220c21c6e814b736c77e8c8c.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\9S.jpg",
+      "bytes": 17527,
+      "cardCode": "9S",
+      "sourceIndex": 13,
+      "url": "https://i2.hdslb.com/bfs/article/0d969e5bd72a1145593d4d410b95ddb56f69ff3b.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\10S.jpg",
+      "bytes": 86057,
+      "cardCode": "10S",
+      "sourceIndex": 14,
+      "url": "https://i2.hdslb.com/bfs/article/91290a1719b96c6393180a2d549cff9bb07ba091.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\JS.jpg",
+      "bytes": 153027,
+      "cardCode": "JS",
+      "sourceIndex": 15,
+      "url": "https://i2.hdslb.com/bfs/article/3fd27dc3d7c3c6190660f402dc5bc37fc493ccc4.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\QS.jpg",
+      "bytes": 152862,
+      "cardCode": "QS",
+      "sourceIndex": 16,
+      "url": "https://i2.hdslb.com/bfs/article/6db48601923f3a830b6b590131d7adbb06daa634.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\KS.jpg",
+      "bytes": 153786,
+      "cardCode": "KS",
+      "sourceIndex": 17,
+      "url": "https://i2.hdslb.com/bfs/article/6d6ec620a082d0ec22f5add5fc7702d3781a67d3.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\AH.jpg",
+      "bytes": 31747,
+      "cardCode": "AH",
+      "sourceIndex": 18,
+      "url": "https://i2.hdslb.com/bfs/article/4485bf707c351ef38dec4e3aa6c629f97b5fd86b.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\2H.jpg",
+      "bytes": 30322,
+      "cardCode": "2H",
+      "sourceIndex": 19,
+      "url": "https://i2.hdslb.com/bfs/article/f1759a9edb8f1fb08273f66dbe3b283831a73263.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\3H.jpg",
+      "bytes": 44359,
+      "cardCode": "3H",
+      "sourceIndex": 20,
+      "url": "https://i2.hdslb.com/bfs/article/d4550ce88fcd749317b1a21840687a54cff02a15.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\4H.jpg",
+      "bytes": 48972,
+      "cardCode": "4H",
+      "sourceIndex": 21,
+      "url": "https://i2.hdslb.com/bfs/article/395e09f4da679e817d58c4a0a5b4cd76d567befe.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\5H.jpg",
+      "bytes": 48678,
+      "cardCode": "5H",
+      "sourceIndex": 22,
+      "url": "https://i2.hdslb.com/bfs/article/c443b2e297da3971c6918eb3b93d4521aa20823b.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\6H.jpg",
+      "bytes": 46395,
+      "cardCode": "6H",
+      "sourceIndex": 23,
+      "url": "https://i2.hdslb.com/bfs/article/de96721a24a23d569c10481757d755e6d5166abd.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\7H.jpg",
+      "bytes": 65447,
+      "cardCode": "7H",
+      "sourceIndex": 24,
+      "url": "https://i2.hdslb.com/bfs/article/d0e2b17cd851a8f903f81712eafc3ea0ac4e6ec6.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\8H.jpg",
+      "bytes": 82982,
+      "cardCode": "8H",
+      "sourceIndex": 25,
+      "url": "https://i2.hdslb.com/bfs/article/87a46aa846b247e328cf7555a1752b0aca1b621f.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\9H.jpg",
+      "bytes": 83693,
+      "cardCode": "9H",
+      "sourceIndex": 26,
+      "url": "https://i2.hdslb.com/bfs/article/d910f2c89f911abb085768e0cf544ba237d4a942.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\10H.jpg",
+      "bytes": 73466,
+      "cardCode": "10H",
+      "sourceIndex": 27,
+      "url": "https://i2.hdslb.com/bfs/article/8987ac3eba8a82f2041217bef4351c1ad6ba5eaa.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\JH.jpg",
+      "bytes": 183846,
+      "cardCode": "JH",
+      "sourceIndex": 28,
+      "url": "https://i2.hdslb.com/bfs/article/875c81b78dfb5bacb9d0c5d6b6ddfe7e681629e3.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\QH.jpg",
+      "bytes": 137714,
+      "cardCode": "QH",
+      "sourceIndex": 29,
+      "url": "https://i2.hdslb.com/bfs/article/dd793aada4a1e9a51df90e7cb6f38c914b07351a.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\KH.jpg",
+      "bytes": 176429,
+      "cardCode": "KH",
+      "sourceIndex": 30,
+      "url": "https://i2.hdslb.com/bfs/article/3b7fd11855565aa6211ef4dcab86b52f81497b05.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\AC.jpg",
+      "bytes": 25522,
+      "cardCode": "AC",
+      "sourceIndex": 31,
+      "url": "https://i2.hdslb.com/bfs/article/3f5018639aa279c760a55ab7bc3b0bcdd33d8d63.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\2C.jpg",
+      "bytes": 37454,
+      "cardCode": "2C",
+      "sourceIndex": 32,
+      "url": "https://i2.hdslb.com/bfs/article/3c81e0827d2bd39b5bd444dfd5ea0c4e37a1c50f.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\3C.jpg",
+      "bytes": 43955,
+      "cardCode": "3C",
+      "sourceIndex": 33,
+      "url": "https://i2.hdslb.com/bfs/article/1c5f55dd839e117c51ac765a4ad6353d108eeddc.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\4C.jpg",
+      "bytes": 41764,
+      "cardCode": "4C",
+      "sourceIndex": 34,
+      "url": "https://i2.hdslb.com/bfs/article/7dae7f66d095461b72744df6a353d4815ac8fc03.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\5C.jpg",
+      "bytes": 52780,
+      "cardCode": "5C",
+      "sourceIndex": 35,
+      "url": "https://i2.hdslb.com/bfs/article/74c251483964614cbcbff248d06710e68b7d6a9d.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\6C.jpg",
+      "bytes": 63843,
+      "cardCode": "6C",
+      "sourceIndex": 36,
+      "url": "https://i2.hdslb.com/bfs/article/515c39d307d4f8fbcd2b372d77048bf88cda8003.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\7C.jpg",
+      "bytes": 53055,
+      "cardCode": "7C",
+      "sourceIndex": 37,
+      "url": "https://i2.hdslb.com/bfs/article/683471fb640e5d8842a7815b1e8dc0252e93905a.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\8C.jpg",
+      "bytes": 51388,
+      "cardCode": "8C",
+      "sourceIndex": 38,
+      "url": "https://i2.hdslb.com/bfs/article/48f3a43ac4172e3d10d146fa249cabba677e2a74.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\9C.jpg",
+      "bytes": 91350,
+      "cardCode": "9C",
+      "sourceIndex": 39,
+      "url": "https://i2.hdslb.com/bfs/article/ec2a437a92d177919cb197982103747c121eb1e7.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\10C.jpg",
+      "bytes": 77919,
+      "cardCode": "10C",
+      "sourceIndex": 40,
+      "url": "https://i2.hdslb.com/bfs/article/2a2ecd9c711baf8856a6ef9283d913f14d37acfc.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\JC.jpg",
+      "bytes": 200083,
+      "cardCode": "JC",
+      "sourceIndex": 41,
+      "url": "https://i2.hdslb.com/bfs/article/28e969fe4b92aa0f7638277edc17760a77768724.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\QC.jpg",
+      "bytes": 173041,
+      "cardCode": "QC",
+      "sourceIndex": 42,
+      "url": "https://i2.hdslb.com/bfs/article/6045e4756859814e67b3967905ac06bb11684078.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\KC.jpg",
+      "bytes": 148443,
+      "cardCode": "KC",
+      "sourceIndex": 43,
+      "url": "https://i2.hdslb.com/bfs/article/bdfa774f688a893fdd5a2e5d1e65e70c79e2d44e.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\AD.jpg",
+      "bytes": 21584,
+      "cardCode": "AD",
+      "sourceIndex": 44,
+      "url": "https://i2.hdslb.com/bfs/article/601cd6285a841cb3e9e56dce34df415fa715d7b9.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\2D.jpg",
+      "bytes": 38044,
+      "cardCode": "2D",
+      "sourceIndex": 45,
+      "url": "https://i2.hdslb.com/bfs/article/1ee151283f3a79d9f74143472988ed68d2cce5c9.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\3D.jpg",
+      "bytes": 38795,
+      "cardCode": "3D",
+      "sourceIndex": 46,
+      "url": "https://i2.hdslb.com/bfs/article/18f8a1385defbadb3b4e0fe9cdbb52a0b5b2e05d.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\4D.jpg",
+      "bytes": 36993,
+      "cardCode": "4D",
+      "sourceIndex": 47,
+      "url": "https://i2.hdslb.com/bfs/article/68b5398a8db4fb7b2f8801785f6af6a925705c98.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\5D.jpg",
+      "bytes": 41887,
+      "cardCode": "5D",
+      "sourceIndex": 48,
+      "url": "https://i2.hdslb.com/bfs/article/344f8381eea0a3d64b52d98b172dc405cc107d42.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\6D.jpg",
+      "bytes": 41783,
+      "cardCode": "6D",
+      "sourceIndex": 49,
+      "url": "https://i2.hdslb.com/bfs/article/315c0ba8cd60421e265d1b7f4aa35879c9795b79.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\7D.jpg",
+      "bytes": 56953,
+      "cardCode": "7D",
+      "sourceIndex": 50,
+      "url": "https://i2.hdslb.com/bfs/article/fef66a5e12fe15b016d99de4a221caca354642a6.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\8D.jpg",
+      "bytes": 54731,
+      "cardCode": "8D",
+      "sourceIndex": 51,
+      "url": "https://i2.hdslb.com/bfs/article/2712d4b1d631cdb91434b59e7c2f343234fc8cd8.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\9D.jpg",
+      "bytes": 78113,
+      "cardCode": "9D",
+      "sourceIndex": 52,
+      "url": "https://i2.hdslb.com/bfs/article/b927a765ec72e2d797e4c7724f81c35eaa2eec41.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\10D.jpg",
+      "bytes": 79012,
+      "cardCode": "10D",
+      "sourceIndex": 53,
+      "url": "https://i2.hdslb.com/bfs/article/6cb4af0fcfa5dc565a520048a1e81f34a4c77724.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\JD.jpg",
+      "bytes": 142026,
+      "cardCode": "JD",
+      "sourceIndex": 54,
+      "url": "https://i2.hdslb.com/bfs/article/126beeae1d3e6efbf5c68e9cc4512b0031e64e9e.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\QD.jpg",
+      "bytes": 180624,
+      "cardCode": "QD",
+      "sourceIndex": 55,
+      "url": "https://i2.hdslb.com/bfs/article/f1dfa92ec9c62fcd2eca0a7a7abecedbf527803b.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\KD.jpg",
+      "bytes": 174771,
+      "cardCode": "KD",
+      "sourceIndex": 56,
+      "url": "https://i2.hdslb.com/bfs/article/7fd337ba379e92ae0f7a4d432f2e68610c122ea3.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\SJ.jpg",
+      "bytes": 109347,
+      "cardCode": "SJ",
+      "sourceIndex": 57,
+      "url": "https://i2.hdslb.com/bfs/article/23c7de0222a3426d7e327ea721808da7f1a15d47.jpg"
+    },
+    {
+      "status": "downloaded",
+      "file": "assets\\poker_cards\\BJ.jpg",
+      "bytes": 100516,
+      "cardCode": "BJ",
+      "sourceIndex": 58,
+      "url": "https://i2.hdslb.com/bfs/article/70a0eed8fa640c1e700d7ede316190437bbe11d6.jpg"
+    }
+  ]
+}

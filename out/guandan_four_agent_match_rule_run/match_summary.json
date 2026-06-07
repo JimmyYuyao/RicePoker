@@ -1,0 +1,419 @@
+{
+  "ok": true,
+  "seed": "four-agent-full-001",
+  "players": [
+    {
+      "uid": "u001",
+      "seat": "E",
+      "teamId": "A"
+    },
+    {
+      "uid": "u002",
+      "seat": "S",
+      "teamId": "B"
+    },
+    {
+      "uid": "u003",
+      "seat": "W",
+      "teamId": "A"
+    },
+    {
+      "uid": "u004",
+      "seat": "N",
+      "teamId": "B"
+    }
+  ],
+  "agents": {
+    "u001": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY",
+      "llmEnabled": false
+    },
+    "u002": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_1",
+      "llmEnabled": false
+    },
+    "u003": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_2",
+      "llmEnabled": false
+    },
+    "u004": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_3",
+      "llmEnabled": false
+    }
+  },
+  "provider": "deepseek-flash",
+  "model": "deepseek-v4-flash",
+  "useLlm": false,
+  "llmCallLimit": null,
+  "llmCallsUsed": 0,
+  "handsPlayed": 16,
+  "matchWinnerTeam": "B",
+  "finalLevels": {
+    "A": "A",
+    "B": "A"
+  },
+  "handFiles": [
+    "out\\guandan_four_agent_match_rule_run\\hand_001_2.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_002_3.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_003_4.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_004_6.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_005_4.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_006_5.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_007_7.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_008_8.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_009_8.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_010_10.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_011_10.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_012_J.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_013_Q.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_014_K.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_015_A.json",
+    "out\\guandan_four_agent_match_rule_run\\hand_016_A.json"
+  ],
+  "summary": [
+    {
+      "handNo": 1,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_001_2.json",
+      "levelRank": "2",
+      "starter": "u001",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u004",
+        "u001",
+        "u003",
+        "u002"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "2",
+        "B": "3"
+      },
+      "passedA": false,
+      "turns": 84,
+      "validationOk": true
+    },
+    {
+      "handNo": 2,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_002_3.json",
+      "levelRank": "3",
+      "starter": "u002",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u002",
+        "u001",
+        "u003",
+        "u004"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "2",
+        "B": "4"
+      },
+      "passedA": false,
+      "turns": 95,
+      "validationOk": true
+    },
+    {
+      "handNo": 3,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_003_4.json",
+      "levelRank": "4",
+      "starter": "u004",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u004",
+        "u003",
+        "u002",
+        "u001"
+      ],
+      "upgrade": 2,
+      "nextLevels": {
+        "A": "2",
+        "B": "6"
+      },
+      "passedA": false,
+      "turns": 72,
+      "validationOk": true
+    },
+    {
+      "handNo": 4,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_004_6.json",
+      "levelRank": "6",
+      "starter": "u001",
+      "winnerTeam": "A",
+      "finishOrder": [
+        "u003",
+        "u002",
+        "u001",
+        "u004"
+      ],
+      "upgrade": 2,
+      "nextLevels": {
+        "A": "4",
+        "B": "6"
+      },
+      "passedA": false,
+      "turns": 88,
+      "validationOk": true
+    },
+    {
+      "handNo": 5,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_005_4.json",
+      "levelRank": "4",
+      "starter": "u004",
+      "winnerTeam": "A",
+      "finishOrder": [
+        "u003",
+        "u002",
+        "u004",
+        "u001"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "5",
+        "B": "6"
+      },
+      "passedA": false,
+      "turns": 89,
+      "validationOk": true
+    },
+    {
+      "handNo": 6,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_006_5.json",
+      "levelRank": "5",
+      "starter": "u001",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u002",
+        "u001",
+        "u003",
+        "u004"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "5",
+        "B": "7"
+      },
+      "passedA": false,
+      "turns": 92,
+      "validationOk": true
+    },
+    {
+      "handNo": 7,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_007_7.json",
+      "levelRank": "7",
+      "starter": "u004",
+      "winnerTeam": "A",
+      "finishOrder": [
+        "u003",
+        "u001",
+        "u002",
+        "u004"
+      ],
+      "upgrade": 3,
+      "nextLevels": {
+        "A": "8",
+        "B": "7"
+      },
+      "passedA": false,
+      "turns": 82,
+      "validationOk": true
+    },
+    {
+      "handNo": 8,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_008_8.json",
+      "levelRank": "8",
+      "starter": "u004",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u004",
+        "u003",
+        "u001",
+        "u002"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "8",
+        "B": "8"
+      },
+      "passedA": false,
+      "turns": 78,
+      "validationOk": true
+    },
+    {
+      "handNo": 9,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_009_8.json",
+      "levelRank": "8",
+      "starter": "u002",
+      "winnerTeam": "A",
+      "finishOrder": [
+        "u003",
+        "u002",
+        "u001",
+        "u004"
+      ],
+      "upgrade": 2,
+      "nextLevels": {
+        "A": "10",
+        "B": "8"
+      },
+      "passedA": false,
+      "turns": 89,
+      "validationOk": true
+    },
+    {
+      "handNo": 10,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_010_10.json",
+      "levelRank": "10",
+      "starter": "u004",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u002",
+        "u001",
+        "u004",
+        "u003"
+      ],
+      "upgrade": 2,
+      "nextLevels": {
+        "A": "10",
+        "B": "10"
+      },
+      "passedA": false,
+      "turns": 97,
+      "validationOk": true
+    },
+    {
+      "handNo": 11,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_011_10.json",
+      "levelRank": "10",
+      "starter": "u003",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u004",
+        "u003",
+        "u001",
+        "u002"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "10",
+        "B": "J"
+      },
+      "passedA": false,
+      "turns": 81,
+      "validationOk": true
+    },
+    {
+      "handNo": 12,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_012_J.json",
+      "levelRank": "J",
+      "starter": "u002",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u004",
+        "u003",
+        "u001",
+        "u002"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "10",
+        "B": "Q"
+      },
+      "passedA": false,
+      "turns": 92,
+      "validationOk": true
+    },
+    {
+      "handNo": 13,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_013_Q.json",
+      "levelRank": "Q",
+      "starter": "u002",
+      "winnerTeam": "A",
+      "finishOrder": [
+        "u003",
+        "u001",
+        "u002",
+        "u004"
+      ],
+      "upgrade": 3,
+      "nextLevels": {
+        "A": "K",
+        "B": "Q"
+      },
+      "passedA": false,
+      "turns": 87,
+      "validationOk": true
+    },
+    {
+      "handNo": 14,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_014_K.json",
+      "levelRank": "K",
+      "starter": "u004",
+      "winnerTeam": "A",
+      "finishOrder": [
+        "u001",
+        "u002",
+        "u004",
+        "u003"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "A",
+        "B": "Q"
+      },
+      "passedA": false,
+      "turns": 84,
+      "validationOk": true
+    },
+    {
+      "handNo": 15,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_015_A.json",
+      "levelRank": "A",
+      "starter": "u003",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u002",
+        "u003",
+        "u004",
+        "u001"
+      ],
+      "upgrade": 2,
+      "nextLevels": {
+        "A": "A",
+        "B": "A"
+      },
+      "passedA": false,
+      "turns": 94,
+      "validationOk": true
+    },
+    {
+      "handNo": 16,
+      "file": "out\\guandan_four_agent_match_rule_run\\hand_016_A.json",
+      "levelRank": "A",
+      "starter": "u001",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u002",
+        "u003",
+        "u004",
+        "u001"
+      ],
+      "upgrade": 2,
+      "nextLevels": {
+        "A": "A",
+        "B": "A"
+      },
+      "passedA": true,
+      "turns": 98,
+      "validationOk": true
+    }
+  ]
+}

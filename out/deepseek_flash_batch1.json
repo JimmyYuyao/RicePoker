@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "model": "deepseek-v4-flash",
+  "provider": "deepseek-flash",
+  "endpointHost": "api.deepseek.com",
+  "maxTokens": 65536,
+  "cases": 5,
+  "passed": 5,
+  "failed": 0,
+  "results": [
+    {
+      "caseName": "1:respond_single",
+      "candidateCount": 4,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 12,
+        "EmotionalExpression": "牌权到手，节奏归我。"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "2:urgent_bomb",
+      "candidateCount": 19,
+      "rawLlm": {
+        "CandidateIndex": 12,
+        "AnalysisLength": 16,
+        "EmotionalExpression": "抓住机会，直接压上！"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "3:lead",
+      "candidateCount": 16,
+      "rawLlm": {
+        "CandidateIndex": 15,
+        "AnalysisLength": 17,
+        "EmotionalExpression": "抓住机会，直接压上！"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "4:urgent_bomb",
+      "candidateCount": 8,
+      "rawLlm": {
+        "CandidateIndex": 4,
+        "AnalysisLength": 25,
+        "EmotionalExpression": "抓住机会，直接压上！"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "5:urgent_bomb",
+      "candidateCount": 2,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 19,
+        "EmotionalExpression": "抓住机会，直接压上！"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    }
+  ]
+}

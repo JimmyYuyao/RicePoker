@@ -1,0 +1,90 @@
+{
+  "ok": false,
+  "seed": "filename-check-002",
+  "players": [
+    {
+      "uid": "u001",
+      "seat": "E",
+      "teamId": "A"
+    },
+    {
+      "uid": "u002",
+      "seat": "S",
+      "teamId": "B"
+    },
+    {
+      "uid": "u003",
+      "seat": "W",
+      "teamId": "A"
+    },
+    {
+      "uid": "u004",
+      "seat": "N",
+      "teamId": "B"
+    }
+  ],
+  "agents": {
+    "u001": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY",
+      "llmEnabled": false
+    },
+    "u002": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_1",
+      "llmEnabled": false
+    },
+    "u003": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_2",
+      "llmEnabled": false
+    },
+    "u004": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_3",
+      "llmEnabled": false
+    }
+  },
+  "provider": "deepseek-flash",
+  "model": "deepseek-v4-flash",
+  "useLlm": false,
+  "strictLlm": false,
+  "llmCallLimit": null,
+  "llmCallsUsed": 0,
+  "handsPlayed": 1,
+  "matchWinnerTeam": null,
+  "finalLevels": {
+    "A": "3",
+    "B": "2"
+  },
+  "handFiles": [
+    "out\\guandan_filename_check\\hand_001_team-A-level-2_team-B-level-2_current-2.json"
+  ],
+  "summary": [
+    {
+      "handNo": 1,
+      "file": "out\\guandan_filename_check\\hand_001_team-A-level-2_team-B-level-2_current-2.json",
+      "levelRank": "2",
+      "starter": "u001",
+      "winnerTeam": "A",
+      "finishOrder": [
+        "u003",
+        "u004",
+        "u002",
+        "u001"
+      ],
+      "upgrade": 1,
+      "nextLevels": {
+        "A": "3",
+        "B": "2"
+      },
+      "passedA": false,
+      "turns": 85,
+      "validationOk": true
+    }
+  ]
+}

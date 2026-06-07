@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "model": "deepseek-v4-flash",
+  "provider": "deepseek-flash",
+  "endpointHost": "api.deepseek.com",
+  "maxTokens": 65536,
+  "cases": 5,
+  "passed": 5,
+  "failed": 0,
+  "results": [
+    {
+      "caseName": "1:urgent_bomb",
+      "candidateCount": 3,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 18,
+        "EmotionalExpression": "抓住机会，直接压上！"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "2:finish_pair",
+      "candidateCount": 2,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 16,
+        "EmotionalExpression": "漂亮，胜利就在眼前。"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "3:lead",
+      "candidateCount": 16,
+      "rawLlm": {
+        "CandidateIndex": 14,
+        "AnalysisLength": 17,
+        "EmotionalExpression": "一把出清，牌桌见分晓。"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "4:respond_straight",
+      "candidateCount": 9,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 14,
+        "EmotionalExpression": "抓住机会，直接压上！"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "5:respond_pair",
+      "candidateCount": 4,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 13,
+        "EmotionalExpression": "牌权到手，节奏归我。"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    }
+  ]
+}

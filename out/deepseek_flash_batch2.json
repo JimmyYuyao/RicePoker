@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "model": "deepseek-v4-flash",
+  "provider": "deepseek-flash",
+  "endpointHost": "api.deepseek.com",
+  "maxTokens": 65536,
+  "cases": 5,
+  "passed": 5,
+  "failed": 0,
+  "results": [
+    {
+      "caseName": "1:respond_straight",
+      "candidateCount": 11,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 21,
+        "EmotionalExpression": "抓住机会，直接压上！"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "2:urgent_bomb",
+      "candidateCount": 2,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 17,
+        "EmotionalExpression": "抓住机会，直接压上！"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "3:finish_pair",
+      "candidateCount": 2,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 19,
+        "EmotionalExpression": "一把出清，牌桌见分晓。"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "4:finish_pair",
+      "candidateCount": 2,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 10,
+        "EmotionalExpression": "一把出清，牌桌见分晓。"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    },
+    {
+      "caseName": "5:finish_pair",
+      "candidateCount": 2,
+      "rawLlm": {
+        "CandidateIndex": 0,
+        "AnalysisLength": 15,
+        "EmotionalExpression": "漂亮，胜利就在眼前。"
+      },
+      "rawErrors": [],
+      "agentOutput": null,
+      "agentErrors": [],
+      "ok": true
+    }
+  ]
+}

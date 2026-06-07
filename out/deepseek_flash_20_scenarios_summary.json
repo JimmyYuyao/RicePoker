@@ -1,0 +1,42 @@
+{
+  "ok": true,
+  "model": "deepseek-v4-flash",
+  "provider": "deepseek-flash",
+  "cases": 20,
+  "passed": 20,
+  "failed": 0,
+  "caseNames": [
+    "1:respond_single",
+    "2:urgent_bomb",
+    "3:lead",
+    "4:urgent_bomb",
+    "5:urgent_bomb",
+    "1:respond_straight",
+    "2:urgent_bomb",
+    "3:finish_pair",
+    "4:finish_pair",
+    "5:finish_pair",
+    "1:urgent_bomb",
+    "2:finish_pair",
+    "3:lead",
+    "4:respond_straight",
+    "5:respond_pair",
+    "1:urgent_bomb",
+    "2:finish_pair",
+    "3:respond_pair",
+    "4:urgent_bomb",
+    "5:respond_straight"
+  ],
+  "emotionalExpressions": {
+    "牌权到手，节奏归我。": 2,
+    "抓住机会，直接压上！": 12,
+    "一把出清，牌桌见分晓。": 3,
+    "漂亮，胜利就在眼前。": 3
+  },
+  "batchFiles": [
+    "out\\deepseek_flash_batch1.json",
+    "out\\deepseek_flash_batch2.json",
+    "out\\deepseek_flash_batch3.json",
+    "out\\deepseek_flash_batch4.json"
+  ]
+}

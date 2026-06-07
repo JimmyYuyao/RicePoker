@@ -1,0 +1,159 @@
+{
+  "ok": false,
+  "seed": "tribute-log-check-001",
+  "players": [
+    {
+      "uid": "u001",
+      "seat": "E",
+      "teamId": "A"
+    },
+    {
+      "uid": "u002",
+      "seat": "S",
+      "teamId": "B"
+    },
+    {
+      "uid": "u003",
+      "seat": "W",
+      "teamId": "A"
+    },
+    {
+      "uid": "u004",
+      "seat": "N",
+      "teamId": "B"
+    }
+  ],
+  "agents": {
+    "u001": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY",
+      "llmEnabled": false
+    },
+    "u002": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_1",
+      "llmEnabled": false
+    },
+    "u003": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_2",
+      "llmEnabled": false
+    },
+    "u004": {
+      "provider": "deepseek-flash",
+      "model": "deepseek-v4-flash",
+      "apiKeyEnv": "DS_API_KEY_3",
+      "llmEnabled": false
+    }
+  },
+  "provider": "deepseek-flash",
+  "model": "deepseek-v4-flash",
+  "useLlm": false,
+  "strictLlm": false,
+  "llmCallLimit": null,
+  "llmCallsUsed": 0,
+  "handsPlayed": 2,
+  "matchWinnerTeam": null,
+  "finalLevels": {
+    "A": "5",
+    "B": "5"
+  },
+  "handFiles": [
+    "out\\guandan_tribute_log_check\\hand_001_team-A-level-2_team-B-level-2_current-2.json",
+    "out\\guandan_tribute_log_check\\hand_002_team-A-level-5_team-B-level-2_current-5.json"
+  ],
+  "summary": [
+    {
+      "handNo": 1,
+      "file": "out\\guandan_tribute_log_check\\hand_001_team-A-level-2_team-B-level-2_current-2.json",
+      "levelRank": "2",
+      "starter": "u001",
+      "winnerTeam": "A",
+      "finishOrder": [
+        "u001",
+        "u003",
+        "u002",
+        "u004"
+      ],
+      "upgrade": 3,
+      "nextLevels": {
+        "A": "5",
+        "B": "2"
+      },
+      "passedA": false,
+      "turns": 89,
+      "validationOk": true,
+      "tribute": {
+        "enabled": false,
+        "antiTribute": false,
+        "reason": "first_hand",
+        "previousFinishOrder": [],
+        "gives": [],
+        "returns": []
+      }
+    },
+    {
+      "handNo": 2,
+      "file": "out\\guandan_tribute_log_check\\hand_002_team-A-level-5_team-B-level-2_current-5.json",
+      "levelRank": "5",
+      "starter": "u004",
+      "winnerTeam": "B",
+      "finishOrder": [
+        "u002",
+        "u004",
+        "u001",
+        "u003"
+      ],
+      "upgrade": 3,
+      "nextLevels": {
+        "A": "5",
+        "B": "5"
+      },
+      "passedA": false,
+      "turns": 60,
+      "validationOk": true,
+      "tribute": {
+        "enabled": true,
+        "antiTribute": false,
+        "reason": "double_tribute",
+        "previousFinishOrder": [
+          "u001",
+          "u003",
+          "u002",
+          "u004"
+        ],
+        "gives": [
+          {
+            "from": "u004",
+            "to": "u001",
+            "card": "BJ",
+            "reason": "double_tribute_last_to_first"
+          },
+          {
+            "from": "u002",
+            "to": "u003",
+            "card": "SJ",
+            "reason": "double_tribute_third_to_second"
+          }
+        ],
+        "returns": [
+          {
+            "from": "u001",
+            "to": "u004",
+            "card": "2H",
+            "reason": "return_under_or_equal_10"
+          },
+          {
+            "from": "u003",
+            "to": "u002",
+            "card": "2C",
+            "reason": "return_under_or_equal_10"
+          }
+        ]
+      }
+    }
+  ]
+}
