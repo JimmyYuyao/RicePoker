@@ -4,6 +4,306 @@
 
 规则来源：仓库根目录的 `掼蛋规则.docx`。项目内可加载规则 skill 位于 `skills/guandan/SKILL.md`。
 
+LLM 出牌 agent 和复盘 agent 会在请求中读取并附带 `skills/guandan/SKILL.md` 原文；代码里的短策略摘要只作为补充上下文。
+
+## Requirements
+
+- Python 3.11+ 推荐。
+- 核心 referee、规则 agent、模拟器、复盘 HTML 生成基本只依赖 Python 标准库。
+- GUI 需要 Qt 绑定，默认 `requirements.txt` 安装 `PyQt5`；代码也支持 `PySide6`，如果你更习惯 PySide6，可以手动安装 `PySide6` 替代 PyQt5。
+- 角色头像透明处理和部分可视化测试需要 `Pillow`。
+- LLM 调用使用标准库 `urllib`，不需要额外 HTTP 客户端。
+
+安装依赖：
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+如果只跑 referee、规则模拟、命令行复盘，不启动 GUI，通常可以不装 Qt；但为了完整运行测试和可视化，建议安装 `requirements.txt`。
+
+## 配置 `.env`
+
+先复制模板：
+
+```bash
+copy .env.example .env
+```
+
+Linux/macOS:
+
+```bash
+cp .env.example .env
+```
+
+当前推荐的 DeepSeek 配置：
+
+```env
+DS_URL=https://api.deepseek.com
+DS_API_KEY_1=sk-your-first-key
+DS_API_KEY_2=sk-your-second-key
+DS_API_KEY_3=sk-your-third-key
+DS_API_KEY_4=sk-your-fourth-key
+DS_MODEL_PRO=deepseek-v4-pro
+DS_MODEL_FLASH=deepseek-v4-flash
+LLM_TIMEOUT=20
+DS_MAX_TOKENS=65536
+```
+
+四 agent 对局按玩家顺序使用 `DS_API_KEY_1..4`。单 agent 或复盘缺少 `DS_API_KEY` 时，会默认使用 `DS_API_KEY_1`。旧变量名 `DS_API_KEY`、`DS_MODEL`、`DS_FLASH_MODEL` 仍兼容。
+
+## 命令总览
+
+下面所有命令都在仓库根目录执行。
+
+### 测试与语法检查
+
+运行全部单元测试：
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+检查主要模块语法：
+
+```bash
+python -m py_compile rice_poker\guandan_referee.py rice_poker\guandan_agent.py rice_poker\guandan_simulator.py rice_poker\guandan_llm_match.py rice_poker\guandan_replay_agent.py rice_poker\guandan_visualizer.py
+```
+
+### Referee：发牌与校验
+
+校验一局 JSON：
+
+```bash
+python -m rice_poker.guandan_referee path\to\hand.json
+```
+
+按四个玩家发牌：
+
+```bash
+python -m rice_poker.guandan_referee --deal u001,u002,u003,u004 --seed demo
+```
+
+指定从某个玩家开始抓牌：
+
+```bash
+python -m rice_poker.guandan_referee --deal u001,u002,u003,u004 --starter u003 --seed demo
+```
+
+### 合法出牌枚举
+
+从请求文件枚举：
+
+```bash
+python skills\guandan\scripts\list_legal_plays.py request.json
+```
+
+命令行直接传手牌和上一手：
+
+```bash
+python skills\guandan\scripts\list_legal_plays.py --level 2 --hand "3H,3S,2H,4C,4D,AH" --previous "KH,KS" --previous-type pair --include-pass
+```
+
+领出场景只传手牌：
+
+```bash
+python skills\guandan\scripts\list_legal_plays.py --level 2 --hand "3H,3S,4C,5D,6H"
+```
+
+### 单个出牌 Agent
+
+规则模式，不调用 LLM：
+
+```bash
+python -m rice_poker.guandan_agent scene.json --no-llm
+```
+
+使用 DeepSeek pro 配置：
+
+```bash
+python -m rice_poker.guandan_agent scene.json --provider deepseek --env .env
+```
+
+使用 DeepSeek flash 配置：
+
+```bash
+python -m rice_poker.guandan_agent scene.json --provider deepseek-flash --env .env
+```
+
+临时覆盖模型：
+
+```bash
+python -m rice_poker.guandan_agent scene.json --provider deepseek-flash --model deepseek-v4-flash --env .env
+```
+
+显示 LLM 失败后的回退原因：
+
+```bash
+python -m rice_poker.guandan_agent scene.json --provider deepseek-flash --show-llm-error
+```
+
+### LLM smoke test
+
+随机生成 5 个场景测试 LLM 输出是否合规：
+
+```bash
+python scripts\test_guandan_agent_llm.py --provider deepseek-flash --env .env
+```
+
+指定场景类型和数量：
+
+```bash
+python scripts\test_guandan_agent_llm.py --provider deepseek-flash --case finish_pair --cases 10 --summary-only
+```
+
+同时走最终 agent 决策路径：
+
+```bash
+python scripts\test_guandan_agent_llm.py --provider deepseek-flash --cases 5 --final-agent --output out\llm_smoke.json
+```
+
+临时覆盖超时和 token：
+
+```bash
+python scripts\test_guandan_agent_llm.py --provider deepseek --timeout 30 --max-tokens 4096
+```
+
+可用 `--case`：`lead`、`single`、`pair`、`partner_pair`、`urgent_bomb`、`finish_pair`、`straight`。
+
+### 规则整场模拟
+
+从 2 开始，用规则 agent 打到过 A：
+
+```bash
+python -m rice_poker.guandan_simulator --seed full-match-001 --max-hands 120 --output out\guandan_match_simulation.json --summary-only
+```
+
+输出完整 JSON 到 stdout：
+
+```bash
+python -m rice_poker.guandan_simulator --seed demo --max-hands 20
+```
+
+### 四 Agent 对局
+
+只用规则 agent，不调用 LLM：
+
+```bash
+python -m rice_poker.guandan_llm_match --seed four-agent-rule-001 --max-hands 120 --output-dir out\guandan_four_agent_match_rule_run --no-llm --summary-only
+```
+
+使用 DeepSeek flash，允许失败时规则兜底：
+
+```bash
+python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --seed four-agent-llm-001 --max-hands 120 --output-dir out\guandan_four_agent_match_llm --summary-only
+```
+
+严格 LLM 模式，每一手都必须来自有效 LLM 选择：
+
+```bash
+python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --strict-llm --seed four-agent-strict-001 --max-hands 120 --output-dir out\guandan_four_agent_match_llm_strict --summary-only
+```
+
+只让前 N 次决策调用 LLM，之后规则兜底：
+
+```bash
+python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --llm-call-limit 4 --seed probe-001 --output-dir out\guandan_four_agent_match_probe --summary-only
+```
+
+自定义四个 key 的变量名映射：
+
+```bash
+python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --key-names DS_API_KEY_1,DS_API_KEY_2,DS_API_KEY_3,DS_API_KEY_4
+```
+
+关闭 stderr 过程日志，只输出 JSON：
+
+```bash
+python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --quiet
+```
+
+### 复盘 HTML 报告
+
+规则复盘，不调用 LLM：
+
+```bash
+python -m rice_poker.guandan_replay_agent path\to\hand.json --focus u001 --output out\replay_u001.html
+```
+
+使用 DeepSeek pro 润色/复核复盘：
+
+```bash
+python -m rice_poker.guandan_replay_agent path\to\hand.json --focus u001 --use-llm --env .env --provider deepseek --output out\replay_u001.html
+```
+
+指定 HTML 模板：
+
+```bash
+python -m rice_poker.guandan_replay_agent path\to\hand.json --focus u001 --template templates\guandan_replay_report.html --output out\replay_u001.html
+```
+
+历史旧日志兼容：如果旧版四 agent 日志里有已关闭牌圈后多写的空 `PASS`，复盘会跳过这些无效行；如果只剩旧借风顺序造成的纯 `out of turn` 差异，会以 `bestEffort` 模式继续生成，并在报告 JSON 的 `legacyRepair` 字段里记录。
+
+### PyQt GUI 可视化
+
+打开单局 JSON：
+
+```bash
+python -m rice_poker.guandan_visualizer out\guandan_tribute_log_check\hand_002_team-A-level-5_team-B-level-2_current-5.json
+```
+
+打开整场 `match_summary.json`：
+
+```bash
+python -m rice_poker.guandan_visualizer out\guandan_four_agent_match_rule_run\match_summary.json
+```
+
+打开只有 `hand_*.json`、没有 `match_summary.json` 的历史目录：
+
+```bash
+python -m rice_poker.guandan_visualizer out\guandan_four_agent_match\live_20260607_113425
+```
+
+GUI 内按钮：
+
+- `打开 JSON`：选择单局 JSON、`match_summary.json`，或可加载的历史目录。
+- `实时对局`：启动四 agent 实时对局，默认读 `.env`。
+- `停止实时`：请求停止实时对局，等待当前 agent 返回后停。
+- `当前牌局复盘`：按当前选中的 `复盘视角` 立即生成 HTML 报告。
+- `赛后复盘`：已结束牌局直接生成；实时局未结束时登记请求，等该局结束自动生成。
+
+### 扑克牌素材下载
+
+查看下载计划，不联网下载：
+
+```bash
+python scripts\download_poker_cards.py --dry-run
+```
+
+下载 54 张牌面到 `assets/poker_cards`：
+
+```bash
+python scripts\download_poker_cards.py
+```
+
+重新覆盖已有素材：
+
+```bash
+python scripts\download_poker_cards.py --overwrite
+```
+
+下载正文所有图片，包括封面/总览：
+
+```bash
+python scripts\download_poker_cards.py --all --output-dir assets\poker_article_images
+```
+
+指定源文件、超时和下载间隔：
+
+```bash
+python scripts\download_poker_cards.py --source 牌库.txt --output-dir assets\poker_cards --timeout 20 --delay 0.1
+```
+
 ## 第一版范围
 
 - 四人两两结对，使用两副扑克牌，共 108 张，每人 27 张。
@@ -352,18 +652,25 @@ python -m rice_poker.guandan_agent scene.json --no-llm
 }
 ```
 
-`.env` 支持的连接配置：
+`.env` 支持的 DeepSeek 连接配置：
 
+- `DS_URL`：例如 `https://api.deepseek.com`，会解析为 `https://api.deepseek.com/chat/completions`。
+- `DS_API_KEY_1` / `DS_API_KEY_2` / `DS_API_KEY_3` / `DS_API_KEY_4`：四个 agent 按玩家顺序使用；单 agent 调用缺少 `DS_API_KEY` 时会默认使用 `DS_API_KEY_1`。
+- `DS_MODEL_PRO`：复盘/分析默认使用的 DeepSeek pro 模型。
+- `DS_MODEL_FLASH`：出牌/四 agent 对局默认使用的 DeepSeek flash 模型。
+- `LLM_TIMEOUT`
+- `DS_MAX_TOKENS`
+
+兼容旧变量名：
+
+- `DS_API_KEY`
+- `DS_MODEL`
+- `DS_FLASH_MODEL`
 - `LLM_MODEL_ID`
 - `LLM_API_KEY`
 - `LLM_BASE_URL`
-- `LLM_TIMEOUT`
 - `LLM_MAX_TOKENS`
 - `ENDPOINT_URL`
-- `DS_URL`
-- `DS_API_KEY`
-- `DS_MODEL`
-- `DS_MAX_TOKENS`
 
 当 `ENDPOINT_URL` 不存在时，agent 会把 `LLM_BASE_URL` 规范化成 OpenAI-compatible `/v1/chat/completions` 地址。LLM 只用于在合法候选中复核选择；若超时、异常或返回非法候选，agent 会回退到规则引擎。
 `LLM_MAX_TOKENS` 默认是 `65536`，用于兼容带 reasoning 阶段的模型；测试脚本也支持 `--max-tokens` 临时覆盖。
@@ -384,7 +691,7 @@ python -m rice_poker.guandan_agent scene.json --provider deepseek-flash --model 
 python scripts/test_guandan_agent_llm.py --provider deepseek-flash --model deepseek-v4-flash --cases 20 --summary-only
 ```
 
-如果 `.env` 里配置了 `DS_FLASH_MODEL`，可以省略 `--model`。
+如果 `.env` 里配置了 `DS_MODEL_FLASH`，可以省略 `--model`。旧变量名 `DS_FLASH_MODEL` 仍然兼容。
 
 ## Poker 人设与情绪表达
 
@@ -436,15 +743,17 @@ agent 每次收到的输入包含：
 - `legalCandidates`：referee/规则引擎算出的所有当前可出牌型，包含可用的 pass。
 - `tribute`：本局赛前贡牌、还牌、抗贡信息。
 
-`.ENV` 中四个 DeepSeek key 默认按玩家顺序映射：
-- `u001` -> `DS_API_KEY`
-- `u002` -> `DS_API_KEY_1`
-- `u003` -> `DS_API_KEY_2`
-- `u004` -> `DS_API_KEY_3`
+`.env` 中四个 DeepSeek key 默认按玩家顺序映射：
+- `u001` -> `DS_API_KEY_1`
+- `u002` -> `DS_API_KEY_2`
+- `u003` -> `DS_API_KEY_3`
+- `u004` -> `DS_API_KEY_4`
+
+如果仍使用旧写法 `DS_API_KEY` + `DS_API_KEY_1..3`，也会按旧顺序兼容。
 
 真实 DeepSeek flash 跑法：
 ```bash
-python -m rice_poker.guandan_llm_match --env .ENV --provider deepseek-flash --model deepseek-v4-flash --strict-llm --seed four-agent-llm-001 --max-hands 120 --output-dir out/guandan_four_agent_match_llm --summary-only
+python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --strict-llm --seed four-agent-llm-001 --max-hands 120 --output-dir out/guandan_four_agent_match_llm --summary-only
 ```
 
 `--strict-llm` 表示每一手都必须由 LLM 在 `legalCandidates` 中选择；如果 LLM 连接失败、JSON 不合法、`CandidateIndex` 不在候选中，或出牌无法通过 referee 校验，程序会立即停止，不会使用规则引擎替它打。

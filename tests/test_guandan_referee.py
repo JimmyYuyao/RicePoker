@@ -84,6 +84,46 @@ class GuandanRefereeTest(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("out of turn", result["rounds"][1]["errors"][0])
 
+    def test_validate_exposes_current_trick_until_all_others_pass(self):
+        players = ["u001", "u002", "u003", "u004"]
+        hands = deal(players, seed="current-trick-state")
+        first_card = hands["u001"][0]
+        game = {
+            "gameId": "current_trick_state",
+            "game": "guandan",
+            "levelRank": "2",
+            "players": [
+                {"uid": "u001", "teamId": "A"},
+                {"uid": "u002", "teamId": "B"},
+                {"uid": "u003", "teamId": "A"},
+                {"uid": "u004", "teamId": "B"},
+            ],
+            "starter": "u001",
+            "initialHands": hands,
+            "rounds": [
+                {"turn": 1, "player": "u001", "action": "play", "cards": [first_card], "remainCount": 26},
+            ],
+        }
+
+        result = validate_game(game)
+
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertEqual(result["state"]["currentTrick"]["lastPlayer"], "u001")
+        self.assertEqual(result["state"]["currentTrick"]["cards"], [first_card])
+
+        game["rounds"].extend(
+            [
+                {"turn": 2, "player": "u002", "action": "pass", "cards": [], "remainCount": 27},
+                {"turn": 3, "player": "u003", "action": "pass", "cards": [], "remainCount": 27},
+                {"turn": 4, "player": "u004", "action": "pass", "cards": [], "remainCount": 27},
+            ]
+        )
+        result = validate_game(game)
+
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertIsNone(result["state"]["currentTrick"])
+        self.assertEqual(result["state"]["nextPlayer"], "u001")
+
     def test_finished_player_immediately_borrows_wind_to_partner(self):
         players = ["u001", "u002", "u003", "u004"]
         hands = deal(players, seed="borrow-wind")

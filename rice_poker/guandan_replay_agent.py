@@ -12,7 +12,13 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .guandan_agent import POKER_STRATEGY_GUIDE, load_llm_config, parse_json_object, ranked_candidates
+from .guandan_agent import (
+    POKER_STRATEGY_GUIDE,
+    load_guandan_skill_markdown,
+    load_llm_config,
+    parse_json_object,
+    ranked_candidates,
+)
 from .guandan_llm_match import legal_candidates_for_scene, previous_from_trick
 from .guandan_referee import RANKS, analyze_play, deck_counter, normalize_card, point_value, validate_game
 from .guandan_simulator import DEFAULT_PLAYERS, partner_of, player_ids, sorted_cards, team_map
@@ -37,6 +43,66 @@ def extract_game(data: dict[str, Any]) -> dict[str, Any]:
     if "initialHands" in data and "rounds" in data:
         return data
     raise ValueError("input JSON does not look like a Guandan hand record")
+
+
+def should_skip_legacy_invalid_pass(round_item: dict[str, Any], validation: dict[str, Any]) -> tuple[bool, list[str]]:
+    if str(round_item.get("action", "play")).lower() != "pass":
+        return False, []
+    if round_item.get("cards"):
+        return False, []
+    round_results = validation.get("rounds") or []
+    if not round_results:
+        return False, []
+    errors = list(round_results[-1].get("errors") or [])
+    if "leading player cannot pass" not in errors:
+        return False, errors
+    allowed_prefixes = ("out of turn:",)
+    if all(error == "leading player cannot pass" or error.startswith(allowed_prefixes) for error in errors):
+        return True, errors
+    return False, errors
+
+
+def repair_legacy_invalid_pass_rounds(game: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+    """Drop old generated PASS rows that occur after a trick has already closed."""
+
+    repaired = dict(game)
+    kept_rounds: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    for round_item in game.get("rounds") or []:
+        candidate = dict(repaired)
+        candidate["rounds"] = kept_rounds + [round_item]
+        validation = validate_game(candidate)
+        if validation["ok"]:
+            kept_rounds.append(round_item)
+            continue
+        should_skip, errors = should_skip_legacy_invalid_pass(round_item, validation)
+        if should_skip:
+            skipped.append(
+                {
+                    "turn": round_item.get("turn"),
+                    "player": round_item.get("player"),
+                    "action": round_item.get("action"),
+                    "errors": errors,
+                }
+            )
+            continue
+        return game, validation, skipped
+
+    repaired["rounds"] = kept_rounds
+    return repaired, validate_game(repaired), skipped
+
+
+def legacy_turn_order_errors(validation: dict[str, Any]) -> list[dict[str, Any]]:
+    round_errors = [item for item in validation.get("rounds", []) if item.get("errors")]
+    if validation.get("errors") or not round_errors:
+        return []
+    normalized: list[dict[str, Any]] = []
+    for item in round_errors:
+        errors = list(item.get("errors") or [])
+        if not errors or not all(str(error).startswith("out of turn:") for error in errors):
+            return []
+        normalized.append({"turn": item.get("turn"), "player": item.get("player"), "action": item.get("action"), "errors": errors})
+    return normalized
 
 
 def active_players(players: list[str], hands: dict[str, list[str]], finish_order: list[str]) -> set[str]:
@@ -502,6 +568,7 @@ def llm_refine_report(
         "levelRank": report.get("levelRank"),
         "result": report.get("result"),
         "strategyGuide": POKER_STRATEGY_GUIDE,
+        "skillMarkdown": load_guandan_skill_markdown(),
         "focusTurns": [compact_turn_for_llm(turn) for turn in report.get("focusTurns") or report.get("turns") or []],
     }
     payload = {
@@ -580,9 +647,27 @@ def analyze_replay(
     model_override: str | None = DEFAULT_REPLAY_MODEL,
 ) -> dict[str, Any]:
     validation = validate_game(game)
+    legacy_repair: list[dict[str, Any]] = []
+    ignored_turn_order: list[dict[str, Any]] = []
     if not validation["ok"]:
-        round_errors = [item for item in validation.get("rounds", []) if item.get("errors")]
-        raise ValueError(f"referee rejected replay: errors={validation['errors']} roundErrors={round_errors[:3]}")
+        repaired_game, repaired_validation, skipped = repair_legacy_invalid_pass_rounds(game)
+        if repaired_validation["ok"] and skipped:
+            game = repaired_game
+            validation = repaired_validation
+            legacy_repair = skipped
+        elif skipped:
+            turn_order_errors = legacy_turn_order_errors(repaired_validation)
+            if turn_order_errors:
+                game = repaired_game
+                validation = repaired_validation
+                legacy_repair = skipped
+                ignored_turn_order = turn_order_errors
+            else:
+                round_errors = [item for item in validation.get("rounds", []) if item.get("errors")]
+                raise ValueError(f"referee rejected replay: errors={validation['errors']} roundErrors={round_errors[:3]}")
+        else:
+            round_errors = [item for item in validation.get("rounds", []) if item.get("errors")]
+            raise ValueError(f"referee rejected replay: errors={validation['errors']} roundErrors={round_errors[:3]}")
     players = player_ids(game.get("players") or DEFAULT_PLAYERS)
     if focus_player not in players:
         raise ValueError(f"focus player {focus_player!r} is not in game players")
@@ -632,6 +717,14 @@ def analyze_replay(
         "turns": focus_turns,
         "analysisProvider": {"type": "rule"},
     }
+    if legacy_repair:
+        report["legacyRepair"] = {
+            "skippedInvalidPasses": legacy_repair,
+            "skippedCount": len(legacy_repair),
+        }
+        if ignored_turn_order:
+            report["legacyRepair"]["ignoredTurnOrderErrors"] = ignored_turn_order
+            report["legacyRepair"]["bestEffort"] = True
     report = post_check_report(report)
     if use_llm:
         report = llm_refine_report(report, env_path=env_path, provider=provider, model_override=model_override)
@@ -663,6 +756,7 @@ def render_html(report: dict[str, Any], template_path: str | Path = DEFAULT_TEMP
         "turns": report.get("focusTurns") or report.get("turns") or [],
         "analysisProvider": report.get("analysisProvider"),
         "qualityCheck": report.get("qualityCheck"),
+        "legacyRepair": report.get("legacyRepair"),
     }
     payload_report["assetBase"] = asset_base.rstrip("/")
     payload = json.dumps(payload_report, ensure_ascii=False, indent=2).replace("<", "\\u003c")
@@ -685,7 +779,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--use-llm", action="store_true", help="refine ratings and analysis with the configured LLM")
     parser.add_argument("--env", default=".env", help="env file containing DeepSeek/OpenAI-compatible config")
     parser.add_argument("--provider", choices=["llm", "deepseek", "deepseek-flash"], default=DEFAULT_REPLAY_PROVIDER)
-    parser.add_argument("--model", default=DEFAULT_REPLAY_MODEL, help="model id override; defaults to DS_MODEL for deepseek")
+    parser.add_argument("--model", default=DEFAULT_REPLAY_MODEL, help="model id override; defaults to DS_MODEL_PRO for deepseek")
     args = parser.parse_args(argv)
 
     data = json.loads(Path(args.path).read_text(encoding="utf-8"))

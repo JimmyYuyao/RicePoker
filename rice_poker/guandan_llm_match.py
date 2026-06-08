@@ -18,7 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-from .guandan_agent import GuandanAgent, LLMConfig, load_env_file, load_llm_config
+from .guandan_agent import GuandanAgent, LLMConfig, load_env_values, load_llm_config
 from .guandan_referee import RANKS, analyze_play, deal, deck_counter, normalize_card, point_value, validate_game
 from .guandan_simulator import (
     DEFAULT_PLAYERS,
@@ -58,13 +58,7 @@ def level_text(levels: dict[str, str]) -> str:
 
 
 def read_env_values(env_path: str | Path | None) -> dict[str, str]:
-    if not env_path:
-        return {}
-    path = Path(env_path)
-    values = load_env_file(path)
-    if not values and path.name.lower() == ".env":
-        values = load_env_file(path.with_name(".ENV"))
-    return values
+    return load_env_values(env_path)
 
 
 def get_env_value(values: dict[str, str], name: str) -> str | None:
@@ -278,10 +272,33 @@ def card_recorder_for_player(hand: list[str], played_cards: Counter[str]) -> dic
 def previous_from_trick(current_trick: dict[str, Any] | None) -> dict[str, Any] | None:
     if current_trick is None:
         return None
+    declared_type = current_trick.get("kind") or current_trick.get("declaredType")
+    analysis = current_trick.get("analysis")
+    if declared_type is None and isinstance(analysis, dict):
+        declared_type = analysis.get("kind")
     return {
         "player": current_trick["lastPlayer"],
         "cards": current_trick["cards"],
-        "declaredType": current_trick["kind"],
+        "declaredType": declared_type,
+    }
+
+
+def current_trick_from_referee_state(state: dict[str, Any]) -> dict[str, Any] | None:
+    raw = state.get("currentTrick")
+    if not isinstance(raw, dict):
+        return None
+    analysis = raw.get("analysis") if isinstance(raw.get("analysis"), dict) else {}
+    declared_type = raw.get("declaredType") or analysis.get("kind")
+    last_player = raw.get("lastPlayer")
+    cards = list(raw.get("cards") or [])
+    if not last_player or not cards or not declared_type:
+        return None
+    return {
+        "lastPlayer": str(last_player),
+        "cards": cards,
+        "kind": str(declared_type),
+        "analysis": analysis,
+        "passes": list(raw.get("passes") or []),
     }
 
 
@@ -493,6 +510,7 @@ def iter_four_agent_hand_events(
         finish_order = list(state["finishOrder"])
         remaining_counts = {uid: int(count) for uid, count in state["remainingCounts"].items()}
         played_cards = Counter(state["playedCards"])
+        current_trick = current_trick_from_referee_state(state)
         previous = previous_from_trick(current_trick)
         legal = legal_candidates_for_scene(hands[next_player], previous, level_rank)
         scene = build_agent_scene(
@@ -682,7 +700,7 @@ def simulate_four_agent_match(
     seed: str = "four-agent-demo",
     max_hands: int = 120,
     output_dir: str | Path = DEFAULT_OUTPUT_DIR,
-    env_path: str | Path | None = ".ENV",
+    env_path: str | Path | None = ".env",
     provider: str = "deepseek-flash",
     model_override: str | None = DEFAULT_FLASH_MODEL,
     use_llm: bool = True,
@@ -813,7 +831,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", default="four-agent-demo", help="deterministic deal seed")
     parser.add_argument("--max-hands", type=int, default=120, help="safety cap while climbing from 2 to passed A")
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="directory for hand_XXX JSON files")
-    parser.add_argument("--env", default=".ENV", help="env file containing DS_API_KEY plus DS_API_KEY_1..3")
+    parser.add_argument("--env", default=".env", help="env file containing DS_API_KEY_1..4 or DS_API_KEY plus numbered keys")
     parser.add_argument("--provider", choices=["llm", "deepseek", "deepseek-flash"], default="deepseek-flash")
     parser.add_argument("--model", help="model id override; defaults to deepseek-v4-flash for flash provider")
     parser.add_argument("--key-names", help="comma-separated key env names mapped to player order")

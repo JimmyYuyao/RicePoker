@@ -671,6 +671,20 @@ class GuandanReferee:
         self.current_trick = None
         self.next_player = leader
 
+    def _current_trick_data(self) -> dict[str, Any] | None:
+        if self.current_trick is None:
+            return None
+        analysis = self.current_trick.get("analysis")
+        data: dict[str, Any] = {
+            "lastPlayer": self.current_trick.get("lastPlayer"),
+            "cards": list(self.current_trick.get("cards") or []),
+            "passes": list(self.current_trick.get("passes") or []),
+        }
+        if isinstance(analysis, HandAnalysis):
+            data["analysis"] = analysis.to_dict()
+            data["declaredType"] = analysis.kind
+        return data
+
     def _validate_play_cards(self, uid: str, cards: list[str]) -> list[str]:
         errors: list[str] = []
         card_counts = Counter(cards)
@@ -718,6 +732,7 @@ class GuandanReferee:
                 "finishOrder": list(self.finish_order),
                 "remainingCounts": {uid: sum(cards.values()) for uid, cards in self.remaining.items()},
                 "playedCards": dict(sorted(self.played_cards.items())),
+                "currentTrick": self._current_trick_data(),
             },
             "result": result,
             "errors": self.errors,
@@ -767,7 +782,7 @@ class GuandanReferee:
                     self.current_trick = None
                     self.next_player = self._borrow_wind_leader_after(uid)
                 else:
-                    self.current_trick = {"lastPlayer": uid, "analysis": analysis, "passes": []}
+                    self.current_trick = {"lastPlayer": uid, "cards": list(cards), "analysis": analysis, "passes": []}
                     self.next_player = self._next_active_after(uid)
                 accepted = True
 

@@ -1,10 +1,17 @@
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from rice_poker.guandan_agent import (
     GuandanAgent,
+    LLMClient,
+    LLMConfig,
     chat_endpoint_from_base,
     deepseek_chat_endpoint_from_base,
     leaks_private_emotion,
+    load_guandan_skill_markdown,
     load_llm_config,
     resolve_deepseek_endpoint,
     resolve_chat_endpoint,
@@ -121,6 +128,93 @@ class GuandanAgentTest(unittest.TestCase):
         config = load_llm_config(env_path=None)
         self.assertIsNotNone(config)
         self.assertEqual(config.max_tokens, 65536)
+
+    def test_load_llm_config_accepts_current_deepseek_env_names(self):
+        with TemporaryDirectory() as tmpdir:
+            env_path = Path(tmpdir) / ".env"
+            env_path.write_text(
+                "\n".join(
+                    [
+                        "DS_URL=https://api.deepseek.com",
+                        "DS_API_KEY_1=key-one",
+                        "DS_MODEL_PRO=deepseek-pro-test",
+                        "DS_MODEL_FLASH=deepseek-flash-test",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            pro = load_llm_config(env_path, provider="deepseek")
+            flash = load_llm_config(env_path, provider="deepseek-flash")
+
+        self.assertEqual(pro.api_key, "key-one")
+        self.assertEqual(pro.model_id, "deepseek-pro-test")
+        self.assertEqual(flash.api_key, "key-one")
+        self.assertEqual(flash.model_id, "deepseek-flash-test")
+
+    def test_load_guandan_skill_markdown_reads_repo_skill(self):
+        markdown = load_guandan_skill_markdown()
+
+        self.assertIn("name: guandan", markdown)
+        self.assertIn("## Poker", markdown)
+        self.assertIn("list_legal_plays.py", markdown)
+
+    def test_llm_request_includes_full_skill_markdown(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+            def read(self):
+                return json.dumps(
+                    {
+                        "choices": [
+                            {
+                                "message": {
+                                    "content": json.dumps(
+                                        {
+                                            "CandidateIndex": 0,
+                                            "Analysis": "ok",
+                                            "EmotionalExpression": "ok",
+                                        }
+                                    )
+                                }
+                            }
+                        ]
+                    }
+                ).encode("utf-8")
+
+        captured = {}
+
+        def fake_urlopen(request, timeout):
+            captured["body"] = request.data
+            return FakeResponse()
+
+        config = LLMConfig(
+            model_id="test-model",
+            api_key="test-key",
+            endpoint_url="https://example.test/v1/chat/completions",
+        )
+        candidates = [
+            {
+                "candidateIndex": 0,
+                "play": {"action": "pass", "cards": []},
+                "reason": "unit",
+                "score": 1.0,
+            }
+        ]
+
+        with patch("rice_poker.guandan_agent.urllib.request.urlopen", fake_urlopen):
+            result = LLMClient(config).choose_candidate({"agentUid": "u001"}, candidates)
+
+        payload = json.loads(captured["body"].decode("utf-8"))
+        system_prompt = payload["messages"][0]["content"]
+        self.assertEqual(result["CandidateIndex"], 0)
+        self.assertIn("Full Guandan skill markdown", system_prompt)
+        self.assertIn("name: guandan", system_prompt)
+        self.assertIn("list_legal_plays.py", system_prompt)
 
     def test_agent_taunts_tiny_pair(self):
         scene = {

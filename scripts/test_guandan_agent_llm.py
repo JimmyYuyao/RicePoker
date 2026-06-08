@@ -260,7 +260,11 @@ def main(argv: list[str] | None = None) -> int:
     if not config.enabled:
         result = {
             "ok": False,
-            "error": "LLM config is incomplete. Need LLM_MODEL_ID, LLM_API_KEY, and ENDPOINT_URL or LLM_BASE_URL.",
+            "error": (
+                "LLM config is incomplete. For DeepSeek, set DS_URL, DS_API_KEY_1 "
+                "or DS_API_KEY, and DS_MODEL_PRO/DS_MODEL_FLASH. For generic LLM, "
+                "set LLM_MODEL_ID, LLM_API_KEY, and ENDPOINT_URL or LLM_BASE_URL."
+            ),
         }
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 1

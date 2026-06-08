@@ -34,7 +34,7 @@ from .guandan_llm_match import (
     write_json,
 )
 from .guandan_referee import RANKS, TYPE_NAMES, deck_counter, normalize_card, validate_game
-from .guandan_replay_agent import analyze_replay, write_html_report
+from .guandan_replay_agent import analyze_replay, legacy_turn_order_errors, repair_legacy_invalid_pass_rounds, write_html_report
 from .guandan_simulator import DEFAULT_PLAYERS, player_ids as simulator_player_ids, sorted_cards
 
 
@@ -102,6 +102,18 @@ def resolve_hand_path(summary_path: Path, raw_path: str) -> Path:
 
 def load_replays(path: str | Path) -> list[HandReplay]:
     source = Path(path)
+    if source.is_dir():
+        summary_path = source / "match_summary.json"
+        if summary_path.exists():
+            return load_replays(summary_path)
+        hand_paths = sorted(source.glob("hand_*.json"))
+        if not hand_paths:
+            raise ValueError(f"directory has no match_summary.json or hand_*.json files: {source}")
+        replays: list[HandReplay] = []
+        for index, hand_path in enumerate(hand_paths):
+            hand_data = json.loads(hand_path.read_text(encoding="utf-8"))
+            replays.append(HandReplay(hand_label(hand_path, hand_data, index), hand_path, extract_game(hand_data)))
+        return replays
     data = json.loads(source.read_text(encoding="utf-8"))
     if isinstance(data, dict) and isinstance(data.get("handFiles"), list):
         replays: list[HandReplay] = []
@@ -135,9 +147,17 @@ def safe_output_token(value: Any) -> str:
 def replay_game_finished(game: dict[str, Any]) -> bool:
     try:
         validation = validate_game(game)
+        if validation.get("ok") and validation.get("result", {}).get("status") == "finished":
+            return True
+        repaired, repaired_validation, skipped = repair_legacy_invalid_pass_rounds(game)
+        if repaired_validation.get("ok") and repaired_validation.get("result", {}).get("status") == "finished":
+            return True
+        if skipped and legacy_turn_order_errors(repaired_validation):
+            declared = repaired.get("result") if isinstance(repaired.get("result"), dict) else {}
+            return bool(declared.get("winnerTeam") or declared.get("status") == "finished")
     except Exception:
         return False
-    return bool(validation.get("ok") and validation.get("result", {}).get("status") == "finished")
+    return False
 
 
 def replay_report_output_path(
@@ -1375,7 +1395,7 @@ def build_main_window_class(qt: dict[str, Any]):
             try:
                 agents, agent_meta = build_agents(
                     players=players,
-                    env_path=".ENV",
+                    env_path=".env",
                     provider="deepseek-flash",
                     model_override=DEFAULT_FLASH_MODEL,
                     use_llm=True,

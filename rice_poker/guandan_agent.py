@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,17 @@ POKER_STRATEGY_GUIDE = (
     "炸弹多于对手可主动炸，炸弹相等等关键轮，炸弹少时留炸救对家。"
     "残局算清王和级牌位置，避免最后一手留单张。"
 )
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_GUANDAN_SKILL_PATH = PROJECT_ROOT / "skills" / "guandan" / "SKILL.md"
+
+
+@lru_cache(maxsize=4)
+def load_guandan_skill_markdown(skill_path: str | Path | None = None) -> str:
+    path = Path(skill_path) if skill_path else DEFAULT_GUANDAN_SKILL_PATH
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
 
 
 @dataclass(frozen=True)
@@ -103,6 +115,26 @@ def load_env_file(path: Path) -> dict[str, str]:
         value = value.strip().strip('"').strip("'")
         if key:
             values[key] = value
+    return values
+
+
+def load_env_values(env_path: str | Path | None = ".env") -> dict[str, str]:
+    """Load env-style config, accepting either .env or .ENV as the local file."""
+
+    if not env_path:
+        return {}
+    path = Path(env_path)
+    paths = [path]
+    if path.name.lower() == ".env":
+        for name in (".env", ".ENV"):
+            alternate = path.with_name(name)
+            if alternate not in paths:
+                paths.append(alternate)
+
+    values: dict[str, str] = {}
+    for candidate in paths:
+        for key, value in load_env_file(candidate).items():
+            values.setdefault(key, value)
     return values
 
 
@@ -160,15 +192,17 @@ def load_llm_config(
     model_override: str | None = None,
     api_key_override: str | None = None,
 ) -> LLMConfig:
-    file_values: dict[str, str] = {}
-    if env_path:
-        path = Path(env_path)
-        file_values = load_env_file(path)
-        if not file_values and path.name.lower() == ".env":
-            file_values = load_env_file(path.with_name(".ENV"))
+    file_values = load_env_values(env_path)
 
     def get(name: str, default: str | None = None) -> str | None:
         return os.environ.get(name) or file_values.get(name) or default
+
+    def first(*names: str, default: str | None = None) -> str | None:
+        for name in names:
+            value = get(name)
+            if value:
+                return value
+        return default
 
     provider_name = (provider or get("LLM_PROVIDER") or "llm").strip().lower()
     timeout_text = get("LLM_TIMEOUT", "20")
@@ -184,16 +218,17 @@ def load_llm_config(
             max_tokens = int(max_tokens_text or "65536")
         except ValueError:
             max_tokens = 65536
+        is_flash = provider_name in {"deepseek-flash", "deepseek_flash", "ds-flash", "flash"}
         model_id = model_override or (
-            get("DS_FLASH_MODEL") if provider_name in {"deepseek-flash", "deepseek_flash", "ds-flash", "flash"} else None
-        ) or get("DS_MODEL")
+            first("DS_MODEL_FLASH", "DS_FLASH_MODEL", "DS_MODEL") if is_flash else first("DS_MODEL_PRO", "DS_MODEL")
+        )
         return LLMConfig(
             model_id=model_id,
-            api_key=api_key_override or get("DS_API_KEY"),
+            api_key=api_key_override or first("DS_API_KEY", "DS_API_KEY_1"),
             endpoint_url=endpoint,
             timeout=timeout,
             max_tokens=max_tokens,
-            provider="deepseek-flash" if provider_name in {"deepseek-flash", "deepseek_flash", "ds-flash", "flash"} else "deepseek",
+            provider="deepseek-flash" if is_flash else "deepseek",
         )
 
     endpoint = resolve_chat_endpoint(get("ENDPOINT_URL") or get("LLM_ENDPOINT_URL"), get("LLM_BASE_URL"))
@@ -222,6 +257,7 @@ class LLMClient:
         if not self.config.enabled:
             return None
 
+        skill_markdown = load_guandan_skill_markdown()
         compact_candidates = [
             {
                 "CandidateIndex": item["candidateIndex"],
@@ -240,6 +276,7 @@ class LLMClient:
                         "You are Poker, a Guandan playing agent. "
                         f"Persona: {POKER_PERSONA} "
                         f"Strategy guide: {POKER_STRATEGY_GUIDE} "
+                        f"Full Guandan skill markdown:\n{skill_markdown}\n"
                         "Choose exactly one candidate from the provided "
                         "legal candidates. Do not invent cards. Return JSON only with keys "
                         "CandidateIndex, Analysis, EmotionalExpression. The response must start with { and end "

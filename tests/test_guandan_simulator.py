@@ -1,5 +1,6 @@
 import unittest
 from collections import Counter
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from rice_poker.guandan_referee import deal
@@ -8,6 +9,7 @@ from rice_poker.guandan_llm_match import (
     build_agents,
     build_tribute,
     card_recorder_for_player,
+    current_trick_from_referee_state,
     guarded_decide,
     hand_filename,
     iter_four_agent_hand_events,
@@ -60,6 +62,24 @@ class GuandanSimulatorTest(unittest.TestCase):
         self.assertEqual(recorder["4S"], 1)
         self.assertEqual(recorder["BJ"], 1)
 
+    def test_current_trick_from_referee_state_normalizes_previous_play(self):
+        state = {
+            "currentTrick": {
+                "lastPlayer": "u002",
+                "cards": ["KH", "KS"],
+                "declaredType": "pair",
+                "analysis": {"kind": "pair", "name": "对子"},
+                "passes": ["u003"],
+            }
+        }
+
+        trick = current_trick_from_referee_state(state)
+
+        self.assertEqual(trick["lastPlayer"], "u002")
+        self.assertEqual(trick["cards"], ["KH", "KS"])
+        self.assertEqual(trick["kind"], "pair")
+        self.assertEqual(trick["passes"], ["u003"])
+
     def test_four_agent_match_writes_one_file_per_hand_without_llm(self):
         with TemporaryDirectory() as tmpdir:
             result = simulate_four_agent_match(
@@ -108,6 +128,42 @@ class GuandanSimulatorTest(unittest.TestCase):
         self.assertGreater(len(turn_events), 0)
         self.assertEqual(len(turn_events), len(events[-1]["game"]["rounds"]))
         self.assertTrue(events[-1]["hand"]["validationOk"])
+
+    def test_build_agents_accepts_current_numbered_deepseek_keys(self):
+        players = [
+            {"uid": "u001", "seat": "E", "teamId": "A"},
+            {"uid": "u002", "seat": "S", "teamId": "B"},
+            {"uid": "u003", "seat": "W", "teamId": "A"},
+            {"uid": "u004", "seat": "N", "teamId": "B"},
+        ]
+        with TemporaryDirectory() as tmpdir:
+            env_path = Path(tmpdir) / ".env"
+            env_path.write_text(
+                "\n".join(
+                    [
+                        "DS_URL=https://api.deepseek.com",
+                        "DS_MODEL_FLASH=deepseek-flash-test",
+                        "DS_API_KEY_1=key-one",
+                        "DS_API_KEY_2=key-two",
+                        "DS_API_KEY_3=key-three",
+                        "DS_API_KEY_4=key-four",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            agents, meta = build_agents(
+                players=players,
+                env_path=env_path,
+                provider="deepseek-flash",
+                model_override=None,
+                use_llm=True,
+            )
+
+        self.assertEqual(set(agents), {"u001", "u002", "u003", "u004"})
+        self.assertEqual(meta["u001"]["apiKeyEnv"], "DS_API_KEY_1")
+        self.assertEqual(meta["u004"]["apiKeyEnv"], "DS_API_KEY_4")
+        self.assertEqual(meta["u001"]["model"], "deepseek-flash-test")
 
     def test_hand_filename_includes_both_team_levels(self):
         self.assertEqual(

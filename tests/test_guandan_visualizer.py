@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from rice_poker.guandan_referee import deal, point_value
 from rice_poker.guandan_visualizer import (
     HandReplay,
     available_review_players,
@@ -22,6 +23,10 @@ from rice_poker.guandan_visualizer import (
     snapshot_for_step,
     transparent_role_png_bytes,
 )
+
+
+def single_value(card: str) -> int:
+    return point_value(card if card in {"SJ", "BJ"} else card[:-1], "2")
 
 
 def sample_game():
@@ -109,11 +114,57 @@ class GuandanVisualizerTest(unittest.TestCase):
             self.assertEqual(len(replays), 1)
             self.assertEqual(replays[0].game["gameId"], "visual_unit")
 
+    def test_load_replays_from_directory_without_match_summary(self):
+        with TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            hand_path = root / "hand_001_team-A-level-2_team-B-level-2_current-2.json"
+            hand_path.write_text(json.dumps({"handNo": 1, "game": sample_game()}), encoding="utf-8")
+
+            replays = load_replays(root)
+
+        self.assertEqual(len(replays), 1)
+        self.assertEqual(replays[0].label, hand_path.stem)
+        self.assertEqual(replays[0].game["gameId"], "visual_unit")
+
     def test_review_players_follow_current_game_players(self):
         self.assertEqual(available_review_players(sample_game()), ["u001", "u002", "u003", "u004"])
 
     def test_unfinished_game_is_not_postgame_finished(self):
         self.assertFalse(replay_game_finished(sample_game()))
+
+    def test_legacy_finished_game_with_repairable_turn_order_is_finished(self):
+        players = ["u001", "u002", "u003", "u004"]
+        hands = deal(players, seed="visual-legacy-finished", starter="u001")
+        u001_cards = sorted(hands["u001"], key=single_value)
+        rounds = []
+        turn = 1
+        for index, card in enumerate(u001_cards, start=1):
+            rounds.append({"turn": turn, "player": "u001", "action": "play", "cards": [card], "declaredType": "single", "remainCount": 27 - index})
+            turn += 1
+            if index < len(u001_cards):
+                for uid in ["u002", "u003", "u004"]:
+                    rounds.append({"turn": turn, "player": uid, "action": "pass", "cards": [], "remainCount": 27})
+                    turn += 1
+        rounds.append({"turn": turn, "player": "u002", "action": "pass", "cards": [], "remainCount": 27})
+        turn += 1
+        rounds.append({"turn": turn, "player": "u002", "action": "play", "cards": [hands["u002"][0]], "declaredType": "single", "remainCount": 26})
+        game = {
+            "gameId": "visual_legacy_finished",
+            "game": "guandan",
+            "levelRank": "2",
+            "players": [
+                {"uid": "u001", "teamId": "A"},
+                {"uid": "u002", "teamId": "B"},
+                {"uid": "u003", "teamId": "A"},
+                {"uid": "u004", "teamId": "B"},
+            ],
+            "starter": "u001",
+            "initialHands": hands,
+            "rounds": rounds,
+            "result": {"winnerTeam": "B", "finishOrder": ["u001", "u002", "u003", "u004"], "upgrade": 1},
+        }
+
+        self.assertTrue(replay_game_finished(game))
 
     def test_replay_report_output_path_includes_mode_and_focus(self):
         replay = HandReplay("visual_unit", None, sample_game())
