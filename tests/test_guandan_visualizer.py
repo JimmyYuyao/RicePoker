@@ -132,7 +132,7 @@ class GuandanVisualizerTest(unittest.TestCase):
     def test_unfinished_game_is_not_postgame_finished(self):
         self.assertFalse(replay_game_finished(sample_game()))
 
-    def test_legacy_finished_game_with_repairable_turn_order_is_finished(self):
+    def test_invalid_turn_order_cannot_claim_finished(self):
         players = ["u001", "u002", "u003", "u004"]
         hands = deal(players, seed="visual-legacy-finished", starter="u001")
         u001_cards = sorted(hands["u001"], key=single_value)
@@ -164,7 +164,7 @@ class GuandanVisualizerTest(unittest.TestCase):
             "result": {"winnerTeam": "B", "finishOrder": ["u001", "u002", "u003", "u004"], "upgrade": 1},
         }
 
-        self.assertTrue(replay_game_finished(game))
+        self.assertFalse(replay_game_finished(game))
 
     def test_replay_report_output_path_includes_mode_and_focus(self):
         replay = HandReplay("visual_unit", None, sample_game())

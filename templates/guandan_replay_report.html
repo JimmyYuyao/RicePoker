@@ -371,27 +371,33 @@
       return value === undefined || value === null || value === "" ? "-" : String(value);
     }
 
+    function escaped(value) {
+      const span = document.createElement("span");
+      span.textContent = text(value);
+      return span.innerHTML.replace(/"/g, "&quot;");
+    }
+
     function cardsHtml(cards) {
       const list = Array.isArray(cards) ? cards : [];
       if (!list.length) return '<span class="muted">PASS</span>';
       return '<div class="cards">' + list.map(card => {
         const code = text(card);
         const src = `${assetBase}/${encodeURIComponent(code)}.jpg`;
-        return `<span class="card"><img class="card-img" src="${src}" alt="${code}" title="${code}"></span>`;
+        return `<span class="card"><img class="card-img" src="${escaped(src)}" alt="${escaped(code)}" title="${escaped(code)}"></span>`;
       }).join("") + "</div>";
     }
 
     function playHtml(play) {
       if (!play) return '<span class="muted">无</span>';
       const action = play.action === "pass" ? "PASS" : text(play.declaredType || play.type || "");
-      return `<div class="muted">${action}</div>${cardsHtml(play.cards || [])}`;
+      return `<div class="muted">${escaped(action)}</div>${cardsHtml(play.cards || [])}`;
     }
 
     function recorderHtml(rows) {
       const list = Array.isArray(rows) ? rows : [];
       return list.map(row => {
         const cls = row.isHeartLevel ? "heart" : (row.isLevel ? "level" : "");
-        return `<div class="recorder-cell ${cls}"><span>${text(row.label)}</span><span>${text(row.count)}</span></div>`;
+        return `<div class="recorder-cell ${cls}"><span>${escaped(row.label)}</span><span>${escaped(row.count)}</span></div>`;
       }).join("");
     }
 
@@ -403,15 +409,20 @@
         `视角：${text(report.focusPlayer)}`,
         `队伍：${text(report.focusTeam)}`,
         `当前级牌：${text(report.levelRank)}`,
+        `借风：${report.ruleset === "immediate" ? "立即借风" : "全过后借风"}${report.rulesetInferred ? "（旧谱推断）" : ""}`,
         `分析：${text(provider.model || provider.type)}`,
         `自检：${qualityCheck.ok ? "通过" : `修正${fixedCount}处`}`
       ];
-      document.getElementById("meta").innerHTML = meta.map(item => `<span>${item}</span>`).join("");
+      document.getElementById("meta").replaceChildren(...meta.map(item => {
+        const span = document.createElement("span");
+        span.textContent = item;
+        return span;
+      }));
       document.getElementById("summary").textContent = text(report.summary);
     }
 
     function statCard(label, value, cls) {
-      return `<article class="stat"><div class="label">${label}</div><div class="value ${cls || ""}">${value}</div></article>`;
+      return `<article class="stat"><div class="label">${label}</div><div class="value ${cls || ""}">${escaped(value)}</div></article>`;
     }
 
     function renderStats() {
@@ -428,7 +439,7 @@
       const select = document.getElementById("focusTurnSelect");
       select.innerHTML = focusTurns.map((item, index) => {
         const label = `第${index + 1}手 / 全局第${item.turn}手 / ${ratingText[item.rating] || item.rating}`;
-        return `<option value="${index}">${label}</option>`;
+        return `<option value="${index}">${escaped(label)}</option>`;
       }).join("");
       select.disabled = focusTurns.length === 0;
       select.addEventListener("change", event => {
@@ -467,11 +478,14 @@
       document.getElementById("suggestedPlay").innerHTML = item.rating === "bad"
         ? playHtml(snapshot.suggestedPlay || item.suggested)
         : '<span class="muted">无需替换</span>';
-      document.getElementById("focusAnalysis").innerHTML =
-        `<span class="pill ${item.rating}">${ratingText[item.rating] || item.rating}</span> ${text(item.analysis)}`;
+      const pill = document.createElement("span");
+      pill.className = "pill " + item.rating;
+      pill.textContent = ratingText[item.rating] || item.rating;
+      document.getElementById("focusAnalysis").replaceChildren(pill, " " + text(item.analysis));
       document.getElementById("currentHand").innerHTML = cardsHtml(snapshot.hand || []);
       document.getElementById("recorderGrid").innerHTML = recorderHtml(snapshot.recorder && snapshot.recorder.ranks);
       document.querySelectorAll("[data-focus-index]").forEach(row => {
+        row.querySelector(".analysis").textContent = text(focusTurns[row.dataset.focusIndex].analysis);
         row.classList.toggle("selected", Number(row.dataset.focusIndex) === focusIndex);
       });
     }
@@ -480,15 +494,16 @@
       const rows = focusTurns.map((item, index) => {
         const suggested = item.rating === "bad" ? cardsHtml(item.suggested && item.suggested.cards) : '<span class="muted">-</span>';
         return `<tr data-focus-index="${index}">
-          <td>第${index + 1}手 / 全局第${text(item.turn)}手</td>
-          <td><span class="pill ${item.rating}">${ratingText[item.rating] || text(item.rating)}</span></td>
+          <td>第${index + 1}手 / 全局第${escaped(item.turn)}手</td>
+          <td><span class="pill ${escaped(item.rating)}">${escaped(ratingText[item.rating] || item.rating)}</span></td>
           <td>${cardsHtml(item.cards)}</td>
           <td>${suggested}</td>
-          <td class="analysis">${text(item.analysis)}</td>
+          <td class="analysis"></td>
         </tr>`;
       });
       document.getElementById("turnRows").innerHTML = rows.join("");
       document.querySelectorAll("[data-focus-index]").forEach(row => {
+        row.querySelector(".analysis").textContent = text(focusTurns[row.dataset.focusIndex].analysis);
         row.addEventListener("click", () => {
           focusIndex = Number(row.dataset.focusIndex || 0);
           renderFocusDetail();

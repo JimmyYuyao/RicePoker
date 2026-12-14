@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Iterable
@@ -135,6 +136,8 @@ def normalize_card(card: str) -> str:
     compact = value.replace(" ", "").replace("-", "")
     if compact in JOKER_ALIASES:
         return JOKER_ALIASES[compact]
+    if not compact:
+        raise GuandanRuleError("empty card code")
     suit = compact[-1]
     rank = compact[:-1]
     if suit not in SUITS:
@@ -183,6 +186,8 @@ def deal(players: Iterable[str], seed: str | int | None = None, starter: str | N
     rng = random.Random(seed)
     rng.shuffle(deck)
 
+    if starter and starter not in player_list:
+        raise GuandanRuleError("dealStarter must be a player")
     start_index = player_list.index(starter) if starter else 0
     hands = {uid: [] for uid in player_list}
     for index, card in enumerate(deck):
@@ -541,11 +546,129 @@ def score_finish(
     return result
 
 
+CLASSIC = "classic"
+IMMEDIATE = "immediate"
+
+
+def extract_game(data: dict[str, Any]) -> dict[str, Any]:
+    """Resolve a single hand, never synthesize a random deal for an imported replay."""
+    if not isinstance(data, dict):
+        raise GuandanRuleError("expected a game object")
+    if "handFiles" in data or "hands" in data:
+        raise GuandanRuleError("match index supplied; select one hand file")
+    game = data["game"] if isinstance(data.get("game"), dict) else data
+    if "initialHands" not in game and game.get("dealSeed") is not None:
+        players = [str(p["uid"]) for p in game["players"]]
+        game = {**game, "initialHands": deal(players, game["dealSeed"], game.get("dealStarter"))}
+    if not isinstance(game.get("initialHands"), dict) or not game["initialHands"]:
+        raise GuandanRuleError("initialHands or dealSeed is required")
+    if not isinstance(game.get("rounds", []), list):
+        raise GuandanRuleError("rounds must be an array")
+    return game
+
+
+def tribute_power(card: str, level_rank: str) -> int:
+    return point_value(card if card in ("SJ", "BJ") else card[:-1], level_rank)
+
+
+def choose_tribute_card(hand: list[str], level_rank: str) -> str:
+    return max((c for c in hand if c != level_rank + "H"),
+               key=lambda c: (tribute_power(c, level_rank), c))
+
+
+def is_returnable_card(card: str) -> bool:
+    return card[:-1] in RANKS[:9]
+
+
+def choose_return_card(hand: list[str], level_rank: str) -> str:
+    choices = [c for c in hand if is_returnable_card(c)]
+    if not choices:
+        raise GuandanRuleError("no return card at or below 10")
+    return min(choices, key=lambda c: (tribute_power(c, level_rank), c))
+
+
+def deal_starter(players: list[str], teams: dict[str, str], order: list[str]) -> str:
+    if teams[order[0]] == teams[order[1]]:
+        return players[(players.index(order[0]) + 1) % 4]
+    return order[-1]
+
+
+def build_tribute(*, hands: dict[str, list[str]], players: list[str],
+                  teams: dict[str, str], level_rank: str,
+                  previous_finish_order: list[str] | None,
+                  recorded: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Plan both exchanges before mutating hands. A replay can choose any lawful return."""
+    order = list(previous_finish_order or [])
+    result = {"enabled": bool(order), "antiTribute": False, "reason": "first_hand",
+              "previousFinishOrder": order, "gives": [], "returns": []}
+    if not order:
+        return result
+    if len(order) == 2 and teams[order[0]] == teams[order[1]]:
+        order = complete_finish_order(players, order)
+        result["previousFinishOrder"] = order
+    if len(order) != 4 or set(order) != set(players):
+        raise GuandanRuleError("invalid previousFinishOrder")
+    double = teams[order[0]] == teams[order[1]]
+    givers = order[2:] if double else order[-1:]
+    if sum(hands[uid].count("BJ") for uid in givers) == 2:
+        result.update(antiTribute=True, reason="anti_tribute", antiPlayers=givers,
+                      antiTributeBigJokers=2, starter=order[0])
+        return result
+
+    result["reason"] = "double_tribute" if double else "single_tribute"
+    offers = {uid: choose_tribute_card(hands[uid], level_rank) for uid in givers}
+    if double:
+        # Seats are counter-clockwise. In a tie each giver passes clockwise.
+        clockwise_giver = players[(players.index(order[0]) + 1) % 4]
+        givers.sort(key=lambda uid: (tribute_power(offers[uid], level_rank),
+                                     uid == clockwise_giver), reverse=True)
+    result["starter"] = givers[0]
+    for giver, recipient in zip(givers, order):
+        give = offers[giver]
+        if recorded is not None:
+            def transfer(field, src, dst):
+                cards = [r["card"] for r in recorded.get(field, [])
+                         if r["from"] == src and r["to"] == dst]
+                if len(cards) != 1 or cards[0] not in hands[src]:
+                    raise GuandanRuleError(f"invalid tribute {field}: {src} to {dst}")
+                return cards[0]
+
+            offer = transfer("gives", giver, recipient)
+            if offer == level_rank + "H" or tribute_power(offer, level_rank) != tribute_power(give, level_rank):
+                raise GuandanRuleError("tribute must give a highest non-wild card")
+            give = offer
+            back = transfer("returns", recipient, giver)
+            if not is_returnable_card(back):
+                raise GuandanRuleError("tribute return exceeds 10")
+        else:
+            back = choose_return_card(hands[recipient], level_rank)
+        result["gives"].append({"from": giver, "to": recipient, "card": give,
+                                "reason": "double_tribute" if double else "single_tribute_last_to_first"})
+        result["returns"].append({"from": recipient, "to": giver, "card": back,
+                                  "reason": "return_under_or_equal_10"})
+    for move in result["gives"] + result["returns"]:
+        hands[move["from"]].remove(move["card"])
+        hands[move["to"]].append(move["card"])
+    return result
+
+
 class GuandanReferee:
     """Validate and score a Guandan replay record."""
 
     def __init__(self, game_data: dict[str, Any]):
+        if isinstance(game_data.get("game"), dict):
+            game_data = extract_game(game_data)
         self.game_data = game_data
+        self.ruleset = game_data.get("ruleset", CLASSIC)
+        if self.ruleset not in (CLASSIC, IMMEDIATE):
+            raise GuandanRuleError("unknown ruleset")
+        version = game_data.get("schemaVersion", 1)
+        if type(version) is not int or version not in (1, 2):
+            raise GuandanRuleError("unsupported schemaVersion")
+        if version == 2 and "ruleset" not in game_data:
+            raise GuandanRuleError("schemaVersion 2 requires ruleset")
+        self.started = False
+        self.trick_index = 0
         self.errors: list[str] = []
         self.round_results: list[dict[str, Any]] = []
         self.level_rank = normalize_rank(game_data.get("levelRank", "2"))
@@ -616,8 +739,9 @@ class GuandanReferee:
     def _load_initial_hands(self) -> None:
         hands = self.game_data.get("initialHands")
         if not hands:
-            seed = self.game_data.get("dealSeed")
-            hands = deal(self.players, seed=seed, starter=self.game_data.get("dealStarter"))
+            hands = extract_game(self.game_data)["initialHands"]
+        if set(hands) != set(self.players) or any(not isinstance(v, list) for v in hands.values()):
+            raise GuandanRuleError("initialHands must contain a list for each player")
 
         deck_counts = deck_counter()
         all_cards: Counter[str] = Counter()
@@ -657,19 +781,10 @@ class GuandanReferee:
             return
         last_player = self.current_trick["lastPlayer"]
         active = self._active_players()
-        required_passes = len([uid for uid in active if uid != last_player])
-        if last_player not in active:
-            required_passes = len(active)
-        if len(self.current_trick["passes"]) < required_passes:
-            return
-
-        if last_player in active:
-            leader = last_player
-        else:
-            partner = self._partner_of(last_player)
-            leader = partner if partner in active else self._next_active_after(last_player)
-        self.current_trick = None
-        self.next_player = leader
+        required_passes = sum(uid != last_player for uid in active)
+        if len(self.current_trick["passes"]) >= required_passes:
+            self.current_trick = None
+            self.next_player = last_player if last_player in active else self._borrow_wind_leader_after(last_player)
 
     def _current_trick_data(self) -> dict[str, Any] | None:
         if self.current_trick is None:
@@ -700,40 +815,99 @@ class GuandanReferee:
                 del self.remaining[uid][card]
             self.played_cards[card] += 1
 
-    def validate(self) -> dict[str, Any]:
-        self._load_initial_hands()
-        if self.next_player not in self.players:
-            self.errors.append(f"starter/firstPlayer is not in players: {self.next_player}")
-            self.next_player = self.players[0] if self.players else None
+    def _check_tribute(self) -> None:
+        game = self.game_data
+        if game.get("schemaVersion", 1) < 2:
+            return  # Earlier logs did not consistently preserve pre-exchange information.
+        dealt = game.get("dealtHands", {})
+        record = game.get("tribute")
+        if not isinstance(record, dict) or not isinstance(dealt, dict) or set(dealt) != set(self.players):
+            raise GuandanRuleError("dealtHands and tribute are required together")
+        if any(not isinstance(cards, list) or len(cards) != 27 for cards in dealt.values()):
+            raise GuandanRuleError("dealtHands must contain 27 cards for each player")
+        if game.get("dealStarter") not in self.players:
+            raise GuandanRuleError("invalid dealStarter")
+        hands = {uid: [normalize_card(c) for c in cards] for uid, cards in dealt.items()}
+        order = record.get("previousFinishOrder")
+        expected = build_tribute(hands=hands, players=self.players, teams=self.team_map,
+                                 level_rank=self.level_rank, previous_finish_order=order, recorded=record)
+        for key in ("enabled", "antiTribute", "starter", "reason", "previousFinishOrder",
+                    "antiPlayers", "antiTributeBigJokers"):
+            if record.get(key) != expected.get(key):
+                raise GuandanRuleError(f"invalid tribute {key}")
+        for field in ("gives", "returns"):
+            if len(record.get(field, [])) != len(expected[field]):
+                raise GuandanRuleError(f"invalid number of tribute {field}")
+        if order and self.next_player != expected["starter"]:
+            raise GuandanRuleError("wrong starter after tribute")
+        if order and game.get("dealStarter") != deal_starter(self.players, self.team_map, order):
+            raise GuandanRuleError("wrong dealStarter")
+        if any(Counter(cards) != self.remaining[uid] for uid, cards in hands.items()):
+            raise GuandanRuleError("tribute exchanges do not match initialHands")
 
-        for round_item in self.game_data.get("rounds", []):
-            result = self._validate_round(round_item)
-            self.round_results.append(result)
-            if self._has_finished_hand():
-                self.finished = True
-            if self.finished:
-                remaining_rounds = len(self.game_data.get("rounds", [])) - len(self.round_results)
-                if remaining_rounds:
-                    self.errors.append("rounds contain actions after the hand has already finished")
-                break
+    def start(self) -> GuandanReferee:
+        if self.started:
+            return self
+        try:
+            if not self.errors:
+                self._load_initial_hands()
+            if self.next_player not in self.players:
+                self.errors.append(f"starter/firstPlayer is not in players: {self.next_player}")
+            if not self.errors:
+                self._check_tribute()
+        except (KeyError, ValueError, TypeError, AttributeError, IndexError) as exc:
+            self.errors.append(f"invalid initial state: {exc}")
+        self.started = True
+        return self
 
-        result = score_finish(self.players, self.team_map, self.finish_order, self.levels) if self.finished else {"status": "in_progress"}
-        self._validate_declared_result(result)
-        ok = not self.errors and all(not item["errors"] for item in self.round_results)
+    def snapshot(self) -> dict[str, Any]:
         return {
-            "ok": ok,
+            "nextPlayer": self.next_player,
+            "finishOrder": list(self.finish_order),
+            "remainingCounts": {uid: sum(cards.values()) for uid, cards in self.remaining.items()},
+            "playedCards": dict(sorted(self.played_cards.items())),
+            "currentTrick": self._current_trick_data(),
+            "trickIndex": self.trick_index,
+        }
+
+    def apply(self, round_item: dict[str, Any]) -> dict[str, Any]:
+        """Validate before committing. Rejected actions leave the playable state unchanged."""
+        self.start()
+        if not isinstance(round_item, dict):
+            return {"turn": len(self.round_results) + 1, "accepted": False,
+                    "errors": ["each round must be an object"], "trickIndex": self.trick_index}
+        row = self._validate_round(round_item)
+        row["trickIndex"] = self.trick_index
+        if row["accepted"]:
+            self.round_results.append(row)
+        return row
+
+    def finish(self) -> dict[str, Any]:
+        if not self.finished:
+            return {"status": "in_progress"}
+        return score_finish(self.players, self.team_map, self.finish_order, self.levels)
+
+    def validate(self) -> dict[str, Any]:
+        self.start()
+        rows = []
+        if not self.errors:
+            for item in self.game_data.get("rounds", []):
+                row = self.apply(item)
+                rows.append(row)
+                if not row["accepted"]:
+                    self.errors.extend(f"turn {row['turn']}: {e}" for e in row["errors"])
+                    break
+        result = self.finish()
+        self._validate_declared_result(result)
+        return {
+            "ok": not self.errors,
             "gameId": self.game_data.get("gameId"),
             "game": self.game_data.get("game", "guandan"),
             "mode": self.game_data.get("mode", "classic"),
+            "ruleset": self.ruleset,
             "levelRank": self.level_rank,
-            "rounds": self.round_results,
-            "state": {
-                "nextPlayer": self.next_player,
-                "finishOrder": list(self.finish_order),
-                "remainingCounts": {uid: sum(cards.values()) for uid, cards in self.remaining.items()},
-                "playedCards": dict(sorted(self.played_cards.items())),
-                "currentTrick": self._current_trick_data(),
-            },
+            "rounds": rows,
+            "state": self.snapshot(),
             "result": result,
             "errors": self.errors,
         }
@@ -746,6 +920,12 @@ class GuandanReferee:
         accepted = False
         analysis: HandAnalysis | None = None
 
+        if type(turn) is not int or turn != len(self.round_results) + 1:
+            errors.append(f"expected turn {len(self.round_results) + 1}")
+        if self.finished:
+            errors.append("hand has already finished")
+        if self.errors:
+            errors.append("invalid initial state")
         if uid not in self.players:
             errors.append(f"unknown player: {uid}")
         elif uid in self.finish_order:
@@ -755,16 +935,25 @@ class GuandanReferee:
             errors.append(f"out of turn: expected {self.next_player}, got {uid}")
 
         raw_cards = round_item.get("cards", [])
+        if not isinstance(raw_cards, list):
+            errors.append("cards must be an array")
+            raw_cards = []
         try:
             cards = [normalize_card(card) for card in raw_cards]
         except GuandanRuleError as exc:
             cards = []
             errors.append(str(exc))
 
+        if "remainCount" in round_item and uid in self.remaining:
+            reported = round_item["remainCount"]
+            expected = sum(self.remaining[uid].values()) - (len(cards) if action == "play" else 0)
+            if str(reported) != str(expected):
+                errors.append(f"remainCount mismatch for {uid}: expected {expected}, got {reported}")
+
         if action == "play":
             if not cards:
                 errors.append("play action must include cards")
-            if uid in self.players:
+            if uid in self.remaining:
                 errors.extend(self._validate_play_cards(uid, cards))
             previous = self.current_trick["analysis"] if self.current_trick else None
             analysis, analysis_errors = choose_legal_analysis(
@@ -775,14 +964,19 @@ class GuandanReferee:
             )
             errors.extend(analysis_errors)
             if not errors and uid in self.players and analysis is not None:
+                if self.current_trick is None:
+                    self.trick_index += 1
                 self._apply_play(uid, cards)
-                finished_now = uid not in self.finish_order and sum(self.remaining[uid].values()) == 0
                 self._record_finish_if_needed(uid)
-                if finished_now:
+                self.finished = self._has_finished_hand()
+                if self.finished:
+                    self.current_trick = None
+                    self.next_player = None
+                elif uid in self.finish_order and self.ruleset == IMMEDIATE:
                     self.current_trick = None
                     self.next_player = self._borrow_wind_leader_after(uid)
                 else:
-                    self.current_trick = {"lastPlayer": uid, "cards": list(cards), "analysis": analysis, "passes": []}
+                    self.current_trick = {"lastPlayer": uid, "cards": cards, "analysis": analysis, "passes": []}
                     self.next_player = self._next_active_after(uid)
                 accepted = True
 
@@ -799,12 +993,6 @@ class GuandanReferee:
         else:
             errors.append(f"unknown action: {action}")
 
-        if accepted and uid in self.players and "remainCount" in round_item:
-            actual_remain = sum(self.remaining[uid].values())
-            if int(round_item["remainCount"]) != actual_remain:
-                errors.append(f"remainCount mismatch for {uid}: expected {actual_remain}, got {round_item['remainCount']}")
-                accepted = False
-
         data: dict[str, Any] = {
             "turn": turn,
             "player": uid,
@@ -818,23 +1006,56 @@ class GuandanReferee:
 
     def _validate_declared_result(self, computed: dict[str, Any]) -> None:
         declared = self.game_data.get("result")
-        if not declared or computed.get("status") != "finished":
+        if not declared:
+            return
+        if computed.get("status") != "finished":
+            if isinstance(declared, str) or declared.get("winnerTeam") or declared.get("status") == "finished":
+                self.errors.append("declared result for an unfinished hand")
             return
         if isinstance(declared, str):
             expected = f"{computed.get('winnerTeam')}_win"
             if declared != expected:
                 self.errors.append(f"declared result {declared!r} does not match computed {expected!r}")
             return
+        order = declared.get("finishOrder")
+        if order is not None and order not in (self.finish_order, computed["finishOrder"]):
+            self.errors.append("declared finishOrder does not match recorded play")
         winner = declared.get("winnerTeam")
         if winner is not None and str(winner) != str(computed.get("winnerTeam")):
             self.errors.append(f"declared winnerTeam {winner!r} does not match computed {computed.get('winnerTeam')!r}")
         upgrade = declared.get("upgrade")
-        if upgrade is not None and int(upgrade) != int(computed.get("upgrade", 0)):
+        if upgrade is not None and str(upgrade) != str(computed.get("upgrade", 0)):
             self.errors.append(f"declared upgrade {upgrade!r} does not match computed {computed.get('upgrade')!r}")
 
 
 def validate_game(game_data: dict[str, Any]) -> dict[str, Any]:
-    return GuandanReferee(game_data).validate()
+    try:
+        game = extract_game(game_data)
+        report = GuandanReferee(game).validate()
+        inferred = "ruleset" not in game and "schemaVersion" not in game
+        if inferred and report["state"]["finishOrder"]:
+            legacy = GuandanReferee({**game, "ruleset": IMMEDIATE}).validate()
+            if not report["ok"] and legacy["ok"]:
+                failed_turn = report["rounds"][-1]["turn"]
+                report = legacy
+                report["rulesetEvidence"] = f"classic rejected turn {failed_turn}"
+            elif report["ok"] and not legacy["ok"]:
+                report["rulesetEvidence"] = f"immediate rejected turn {legacy['rounds'][-1]['turn']}"
+            elif report["ok"]:
+                if report["state"] != legacy["state"] or report["rounds"] != legacy["rounds"]:
+                    report["ok"] = False
+                    report["errors"].append(
+                        f"ambiguous ruleset at turn {len(report['rounds'])}, specify classic or immediate"
+                    )
+                else:
+                    report["rulesetEvidence"] = "both rulesets agree"
+        elif inferred and report["ok"]:
+            report["rulesetEvidence"] = "both rulesets agree before the first finisher"
+        report["rulesetInferred"] = inferred
+        return report
+    except (KeyError, ValueError, TypeError, AttributeError, IndexError) as exc:
+        return {"ok": False, "errors": [f"invalid game: {exc}"], "rounds": [],
+                "state": {}, "result": {"status": "invalid"}}
 
 
 def _run_deal(args: argparse.Namespace) -> int:
@@ -845,14 +1066,19 @@ def _run_deal(args: argparse.Namespace) -> int:
 
 
 def _run_validate(args: argparse.Namespace) -> int:
-    with open(args.path, "r", encoding="utf-8") as handle:
-        game_data = json.load(handle)
-    result = validate_game(game_data)
+    try:
+        with open(args.path, "r", encoding="utf-8-sig") as handle:
+            game_data = json.load(handle)
+        result = validate_game(game_data)
+    except (OSError, ValueError) as exc:
+        result = {"ok": False, "errors": [str(exc)]}
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
     return 0 if result["ok"] else 1
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Validate or deal classic Guandan game data.")
     parser.add_argument("path", nargs="?", help="JSON replay file to validate")
     parser.add_argument("--deal", help="comma-separated player ids for a fresh deal")

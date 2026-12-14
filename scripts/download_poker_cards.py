@@ -21,7 +21,7 @@ from typing import Any, Iterable
 
 
 DEFAULT_SOURCE = "牌库.txt"
-DEFAULT_OUTPUT_DIR = Path("assets") / "poker_cards"
+DEFAULT_OUTPUT_DIR = Path("out") / "legacy_poker_cards"
 ARTICLE_PATH = "/bfs/article/"
 INTRO_IMAGE_COUNT = 4
 RANK_ORDER = ("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")

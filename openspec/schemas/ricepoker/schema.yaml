@@ -1,0 +1,62 @@
+name: ricepoker
+version: 1
+description: 需求、规格、决策、任务、实施与审核
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: 需求来源、目标、边界与影响范围
+    template: proposal.md
+    instruction: |
+      用 openspec list --specs 查询能力清单。记录需求来源和日期，定义可观察目标、
+      范围外事项、受影响模块和已有能力。新增能力使用小写连字符命名。
+    requires: []
+  - id: specs
+    generates: "specs/**/*.md"
+    description: 能力要求和可执行的验收场景
+    template: spec.md
+    instruction: |
+      为每项能力写 specs/<capability>/spec.md。新增能力带 50 字以上 Purpose。
+      使用 ADDED、MODIFIED、REMOVED 或 RENAMED Requirements。修改须复制完整要求和场景，
+      删除写明原因与迁移。每项要求包含 SHALL/MUST 和至少一组 WHEN/THEN。
+    requires: [proposal]
+  - id: design
+    generates: design.md
+    description: 编号决策、依据、备选、影响与回退
+    template: design.md
+    instruction: |
+      每项决策以 "- D1 " 形式开头。记录日期、决策人、依据、备选方案、取舍和回退步骤。
+      决策变化时追加新编号并写明替代哪项，保留原始上下文。
+    requires: [proposal]
+  - id: tasks
+    generates: tasks.md
+    description: 关联决策的可验收开发任务
+    template: tasks.md
+    instruction: |
+      按 "- [ ] 1.1 D1 工作内容及验收方式" 写任务，引用真实决策编号。按依赖顺序拆分，
+      用户可见变更须安排 README.md、CHANGELOG.md 和相关专项说明的同步与验证。
+      纯内部改动应确认说明是否受影响。归档动作放在清单之外。
+    requires: [specs, design]
+  - id: implementation
+    generates: implementation.md
+    description: 按任务记录实际修改、验证证据和偏差
+    template: implementation.md
+    instruction: |
+      在实现期间逐项填写。以 "### 1.1 " 开头关联 tasks.md，写实际文件、验证方法与结果，
+      说明偏离设计的内容、原因和未测项。在任务前填写一行 "- 说明文件：README.md、CHANGELOG.md"，
+      按需追加专项说明路径。纯内部改动可写 "- 说明文件：无需更新，<具体原因>"。禁止提前标记完成。
+    requires: [tasks]
+  - id: review
+    generates: review.md
+    description: 审核发现、整改复验、风险与结论
+    template: review.md
+    instruction: |
+      对照规格和实施证据检查差异。说明身份、日期、审核范围和限制。按问题编号追加发现、
+      严重程度、修复及复验。在每轮审核的“说明复核”中写明示例或操作复验结果，
+      或核实无需更新的理由。保留原始结论。最后一次结论决定是否可归档。
+    requires: [implementation]
+apply:
+  requires: [tasks]
+  tracks: tasks.md
+  instruction: |
+    逐项实现、测试并同步说明文件，在 implementation.md 留下证据后勾选任务。执行后再创建 review.md，
+    按 openspec/README.md 完成审核和复验。任务勾选完毕仍须检查审核结论。

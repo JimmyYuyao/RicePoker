@@ -24,6 +24,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from .guandan_agent import leaks_private_emotion
 from .guandan_llm_match import (
     DEFAULT_FLASH_MODEL,
     DEFAULT_OUTPUT_DIR,
@@ -33,9 +34,9 @@ from .guandan_llm_match import (
     level_text,
     write_json,
 )
-from .guandan_referee import RANKS, TYPE_NAMES, deck_counter, normalize_card, validate_game
-from .guandan_replay_agent import analyze_replay, legacy_turn_order_errors, repair_legacy_invalid_pass_rounds, write_html_report
-from .guandan_simulator import DEFAULT_PLAYERS, player_ids as simulator_player_ids, sorted_cards
+from .guandan_referee import RANKS, TYPE_NAMES, deck_counter, extract_game as read_hand, normalize_card, validate_game
+from .guandan_replay_agent import analyze_replay, write_html_report
+from .guandan_table import DEFAULT_PLAYERS, player_ids as simulator_player_ids, sorted_cards
 
 
 SUIT_SYMBOLS = {"H": "♥", "S": "♠", "C": "♣", "D": "♦"}
@@ -70,12 +71,18 @@ class ReplaySnapshot:
 
 
 def extract_game(data: dict[str, Any]) -> dict[str, Any]:
-    nested_game = data.get("game")
-    if isinstance(nested_game, dict) and "initialHands" in nested_game:
-        return nested_game
-    if "initialHands" in data and "rounds" in data:
-        return data
-    raise ValueError("JSON does not look like a Guandan hand replay")
+    game = read_hand(data)
+    # Only the referee can infer a legacy ruleset. Never trust imported trick numbers.
+    if sum(map(len, game["initialHands"].values())) != 108:
+        return game  # A partial table can be displayed but cannot pass formal review.
+    checked = validate_game(game)
+    if not checked["ok"]:
+        raise ValueError(f"invalid replay: {checked['errors'][:3]}")
+    rounds = [
+        {**raw, "action": row["action"], "player": row["player"], "trickIndex": row["trickIndex"]}
+        for raw, row in zip(game.get("rounds", []), checked["rounds"], strict=True)
+    ]
+    return {**game, "rounds": rounds}
 
 
 def hand_label(path: Path | None, data: dict[str, Any], index: int = 0) -> str:
@@ -115,6 +122,13 @@ def load_replays(path: str | Path) -> list[HandReplay]:
             replays.append(HandReplay(hand_label(hand_path, hand_data, index), hand_path, extract_game(hand_data)))
         return replays
     data = json.loads(source.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and isinstance(data.get("hands"), list):
+        if not data["hands"]:
+            raise ValueError("empty match")
+        return [
+            HandReplay(hand_label(None, hand, index), source, extract_game(hand))
+            for index, hand in enumerate(data["hands"])
+        ]
     if isinstance(data, dict) and isinstance(data.get("handFiles"), list):
         replays: list[HandReplay] = []
         for index, item in enumerate(data["handFiles"]):
@@ -145,19 +159,8 @@ def safe_output_token(value: Any) -> str:
 
 
 def replay_game_finished(game: dict[str, Any]) -> bool:
-    try:
-        validation = validate_game(game)
-        if validation.get("ok") and validation.get("result", {}).get("status") == "finished":
-            return True
-        repaired, repaired_validation, skipped = repair_legacy_invalid_pass_rounds(game)
-        if repaired_validation.get("ok") and repaired_validation.get("result", {}).get("status") == "finished":
-            return True
-        if skipped and legacy_turn_order_errors(repaired_validation):
-            declared = repaired.get("result") if isinstance(repaired.get("result"), dict) else {}
-            return bool(declared.get("winnerTeam") or declared.get("status") == "finished")
-    except Exception:
-        return False
-    return False
+    validation = validate_game(game)
+    return validation["ok"] and validation["result"].get("status") == "finished"
 
 
 def replay_report_output_path(
@@ -168,7 +171,7 @@ def replay_report_output_path(
     output_dir: str | Path = DEFAULT_VISUALIZER_REPLAY_DIR,
 ) -> Path:
     game = replay.game
-    source = replay.source_path.stem if replay.source_path else (game.get("gameId") or replay.label)
+    source = replay.label if replay.source_path else (game.get("gameId") or replay.label)
     timestamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = (
         f"{safe_output_token(source)}_{safe_output_token(mode)}_"
@@ -334,19 +337,25 @@ def remove_cards_once(hand: list[str], cards: list[str]) -> None:
             continue
 
 
-def snapshot_for_step(game: dict[str, Any], step: int) -> ReplaySnapshot:
-    rounds = list(game.get("rounds") or [])
+def snapshot_for_step(game: dict[str, Any], step: int, previous: ReplaySnapshot | None = None) -> ReplaySnapshot:
+    rounds = game.get("rounds") or []
+    if rounds and "trickIndex" not in rounds[0] and sum(map(len, game["initialHands"].values())) == 108:
+        rounds = extract_game(game)["rounds"]
     bounded_step = max(0, min(int(step), len(rounds)))
+    resume = (previous is not None and previous.step <= bounded_step and rounds
+              and "trickIndex" in rounds[0])
+    start = previous.step if resume else 0
+    if resume:
+        hands = {uid: cards.copy() for uid, cards in previous.hands.items()}
+        played = previous.played_cards.copy()
+    else:
+        hands = {str(uid): sorted_cards(cards) for uid, cards in game["initialHands"].items()}
+        played = Counter()
     ids = player_ids(game)
-    hands = {
-        str(uid): sorted_cards(cards)
-        for uid, cards in (game.get("initialHands") or {}).items()
-    }
-    played: Counter[str] = Counter()
     finish_order: list[str] = []
     trick_index = 0
-    visible_trick_index = 0
-    visible_trick_rounds: list[dict[str, Any]] = []
+    visible_trick_index = previous.visible_trick_index if resume else 0
+    visible_trick_rounds = previous.visible_trick_rounds.copy() if resume else []
     current_trick: dict[str, Any] | None = None
 
     def current_active() -> list[str]:
@@ -356,13 +365,21 @@ def snapshot_for_step(game: dict[str, Any], step: int) -> ReplaySnapshot:
             if uid not in finish_order and hands.get(uid) and len(hands.get(uid, [])) > 0
         ]
 
-    for round_item in rounds[:bounded_step]:
+    for round_item in rounds[start:bounded_step]:
         action = str(round_item.get("action", "play")).lower()
         cards = [normalize_card(card) for card in round_item.get("cards") or []]
         if action == "play":
             uid = str(round_item.get("player"))
             remove_cards_once(hands.setdefault(uid, []), cards)
             played.update(cards)
+        if "trickIndex" in round_item:
+            if visible_trick_index != round_item["trickIndex"]:
+                visible_trick_index = round_item["trickIndex"]
+                visible_trick_rounds = []
+            visible_trick_rounds.append(round_item)
+            continue
+        # Partial tables do not have enough cards for a referee trace.
+        if action == "play":
             if not hands.get(uid) and uid not in finish_order:
                 finish_order.append(uid)
             if current_trick is None:
@@ -388,7 +405,7 @@ def snapshot_for_step(game: dict[str, Any], step: int) -> ReplaySnapshot:
                 current_trick = None
     return ReplaySnapshot(
         step=bounded_step,
-        hands={uid: sorted_cards(cards) for uid, cards in hands.items()},
+        hands=hands,
         played_cards=played,
         current_round=rounds[bounded_step - 1] if bounded_step else None,
         next_round=rounds[bounded_step] if bounded_step < len(rounds) else None,
@@ -532,21 +549,6 @@ def corner_for_position(position: str) -> str:
         "bottom": "bottom_right",
         "left": "bottom_left",
     }.get(position, "bottom_right")
-
-
-PRIVATE_EMOTION_HINTS = ("手牌", "我手里", "手里有", "我还有", "我有", "我留", "还剩", "藏着", "攥着", "拿着")
-CARD_CODE_PATTERN = re.compile(r"(?<![A-Z0-9])(?:10|[2-9JQKA])[HSCD](?![A-Z0-9])|(?<![A-Z0-9])[SB]J(?![A-Z0-9])", re.IGNORECASE)
-
-
-def leaks_private_emotion(text: str, private_cards: list[str] | None = None) -> bool:
-    if any(hint in text for hint in PRIVATE_EMOTION_HINTS):
-        return True
-    if CARD_CODE_PATTERN.search(text):
-        return True
-    if private_cards:
-        upper_text = text.upper()
-        return any(str(card).upper() in upper_text for card in private_cards)
-    return False
 
 
 def emotional_expression(round_item: dict[str, Any] | None) -> str:
@@ -957,7 +959,8 @@ def build_main_window_class(qt: dict[str, Any]):
             self.replays: list[HandReplay] = []
             self.replay_index = 0
             self.step = 0
-            self.setWindowTitle("Guandan Replay Visualizer")
+            self.setWindowTitle("RicePoker   ·   掼蛋牌桌与回放")
+            self.human_window = None
             self.resize(1600, 960)
 
             root = qt["QWidget"]()
@@ -1140,6 +1143,13 @@ def build_main_window_class(qt: dict[str, Any]):
             controls = qt["QWidget"]()
             controls_layout = qt["QHBoxLayout"]()
             controls.setLayout(controls_layout)
+            self.human_button = qt["QPushButton"]("人机对局")
+            self.human_button.setStyleSheet(
+                "QPushButton { background: #105649; color: white; font-weight: bold;"
+                " border: none; border-radius: 5px; padding: 7px 18px; }"
+                "QPushButton:hover { background: #1d705c; }"
+            )
+            self.human_button.clicked.connect(self.open_human_table)
             self.open_button = qt["QPushButton"]("打开 JSON")
             self.live_button = qt["QPushButton"]("实时对局")
             self.stop_live_button = qt["QPushButton"]("停止实时")
@@ -1157,6 +1167,7 @@ def build_main_window_class(qt: dict[str, Any]):
             self.live_status_label.setMinimumWidth(320)
             self.live_status_label.setStyleSheet("color: #334155; font-weight: 700;")
             self.stop_live_button.setEnabled(False)
+            controls_layout.addWidget(self.human_button)
             controls_layout.addWidget(self.open_button)
             controls_layout.addWidget(self.live_button)
             controls_layout.addWidget(self.stop_live_button)
@@ -1167,12 +1178,14 @@ def build_main_window_class(qt: dict[str, Any]):
             controls_layout.addWidget(self.next_button)
             controls_layout.addWidget(self.last_button)
             controls_layout.addWidget(self.step_label)
-            controls_layout.addWidget(qt["QLabel"]("复盘视角"))
-            controls_layout.addWidget(self.review_focus_combo)
-            controls_layout.addWidget(self.current_review_button)
-            controls_layout.addWidget(self.postgame_review_button)
-            controls_layout.addWidget(self.live_status_label, 2)
             layout.addWidget(controls, 1, 0, 1, 3)
+            review_controls = qt["QHBoxLayout"]()
+            review_controls.addWidget(qt["QLabel"]("复盘视角"))
+            review_controls.addWidget(self.review_focus_combo)
+            review_controls.addWidget(self.current_review_button)
+            review_controls.addWidget(self.postgame_review_button)
+            review_controls.addWidget(self.live_status_label, 1)
+            layout.addLayout(review_controls, 2, 0, 1, 3)
 
             self.open_button.clicked.connect(self.open_file)
             self.live_button.clicked.connect(self.start_live_match)
@@ -1188,6 +1201,15 @@ def build_main_window_class(qt: dict[str, Any]):
             if initial_path:
                 self.load_path(initial_path)
             self.update_review_controls()
+
+        def open_human_table(self) -> None:
+            from .guandan_play import build_human_window_class
+
+            if self.human_window is None or not self.human_window.isVisible():
+                self.human_window = build_human_window_class(qt)()
+            self.human_window.showNormal()
+            self.human_window.raise_()
+            self.human_window.activateWindow()
 
         def review_is_busy(self) -> bool:
             return self.review_thread is not None and self.review_thread.is_alive()
@@ -1553,11 +1575,19 @@ def build_main_window_class(qt: dict[str, Any]):
                 qt["QMessageBox"].critical(self, "实时对局错误", message)
 
         def set_live_replay(self, event: dict[str, Any]) -> None:
-            game = event.get("game")
-            if not isinstance(game, dict):
-                return
-            game = copy.deepcopy(game)
             hand_no = int(event.get("handNo") or 1)
+            if event.get("event") == "turn":
+                index = self.live_hand_indices.get(hand_no)
+                if index is None:
+                    return
+                game = self.replays[index].game
+                if event["turn"] != len(game["rounds"]) + 1:
+                    return
+                game["rounds"].append(event["round"])
+            else:
+                game = event.get("game")
+                if not isinstance(game, dict):
+                    return
             game["_visualizerHandNo"] = hand_no
             label = self.live_replay_label(hand_no, game)
             replay = HandReplay(label, None, game)
@@ -1656,7 +1686,9 @@ def build_main_window_class(qt: dict[str, Any]):
             self.refresh_review_focus_combo(game)
             self.update_review_controls()
             level_rank = str(game.get("levelRank", "2"))
-            snapshot = snapshot_for_step(game, self.step)
+            previous = self.last_snapshot if getattr(self, "last_game", None) is game else None
+            snapshot = snapshot_for_step(game, self.step, previous)
+            self.last_game, self.last_snapshot = game, snapshot
             uid_by_position = {position: uid for uid, position in player_positions(game).items()}
             positions = [
                 (self.bottom_panel, uid_by_position.get("bottom")),

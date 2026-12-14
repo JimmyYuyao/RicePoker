@@ -13,7 +13,7 @@ import json
 import os
 import re
 import sys
-import urllib.error
+import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -21,7 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from skills.guandan.scripts.list_legal_plays import list_legal_plays
+from .guandan_plays import decision_plays, list_legal_plays
 from .guandan_referee import GuandanRuleError, analyze_play
 
 
@@ -56,7 +56,7 @@ POKER_STRATEGY_GUIDE = (
     "先出可用3到7小单试探；对家出小单可用K或A接，少用级牌。"
     "对手出对子时有对子先跟，无对子再考虑拆三带二以减少手数。"
     "牌强可炸弹抢权后打最少牌型，牌弱应顶一轮后传牌给对家。"
-    "同花顺通常留到残局清场，除非必须压6张以上炸弹。"
+    "同花顺能压四张或五张炸弹，不能压六张及以上炸弹。"
     "三带二尽量带小对子，钢板/木板中后期清手更好。"
     "对家剩1到2张时必须顶牌防守，不让对手拿牌权。"
     "炸弹多于对手可主动炸，炸弹相等等关键轮，炸弹少时留炸救对家。"
@@ -252,11 +252,17 @@ class LLMClient:
     def __init__(self, config: LLMConfig):
         self.config = config
         self.last_content: Any = None
+        self.usage: dict[str, int] = {}
 
     def choose_candidate(self, scene: dict[str, Any], candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
         if not self.config.enabled:
             return None
 
+        self.last_content = None
+        self.usage = {}
+        visible_scene = {k: v for k, v in scene.items() if k not in ("legalCandidates", "legalPlays")}
+        if "cardCounter" in visible_scene:
+            visible_scene.pop("unseenCardCounts", None)
         skill_markdown = load_guandan_skill_markdown()
         compact_candidates = [
             {
@@ -296,7 +302,7 @@ class LLMClient:
                     "role": "user",
                     "content": json.dumps(
                         {
-                            "scene": scene,
+                            "scene": visible_scene,
                             "legalCandidates": compact_candidates,
                             "outputSchema": {
                                 "CandidateIndex": "integer from legalCandidates",
@@ -323,8 +329,21 @@ class LLMClient:
         )
         with urllib.request.urlopen(request, timeout=self.config.timeout) as response:
             data = json.loads(response.read().decode("utf-8"))
-        choice = data.get("choices", [{}])[0]
-        message = choice.get("message", {})
+        if not isinstance(data, dict):
+            return None
+        usage = data.get("usage")
+        if isinstance(usage, dict):
+            self.usage = {k: usage[k] for k in (
+                "prompt_tokens", "completion_tokens", "prompt_cache_hit_tokens",
+                "prompt_cache_miss_tokens", "total_tokens"
+            ) if type(usage.get(k)) is int}
+        choices = data.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            return None
+        choice = choices[0]
+        message = choice.get("message")
+        if not isinstance(message, dict):
+            return None
         content = message.get("content", "")
         self.last_content = content if content is not None else {
             "messageKeys": sorted(message.keys()),
@@ -365,7 +384,7 @@ def normalize_scene(scene: dict[str, Any]) -> AgentContext:
     hand = list(scene.get("hand") or scene.get("currentHand") or scene.get("self", {}).get("hand") or [])
     previous_play = scene.get("previousPlay", scene.get("lastPlay"))
     if previous_play is None:
-        previous_play = scene.get("currentTrick", {}).get("lastPlay")
+        previous_play = (scene.get("currentTrick") or {}).get("lastPlay")
 
     agent_uid = scene.get("agentUid") or scene.get("uid") or scene.get("player") or scene.get("focusPlayer")
     previous_player = previous_play.get("player") if isinstance(previous_play, dict) else None
@@ -522,7 +541,7 @@ def ranked_candidates(scene: dict[str, Any]) -> tuple[AgentContext, list[dict[st
             level_rank=context.level_rank,
             include_pass=context.previous_play not in (None, {}, []),
         )
-        raw_plays = list(legal.get("plays") or [])
+        raw_plays = decision_plays(legal.get("plays") or [])
         if legal.get("pass", {}).get("legal"):
             raw_plays.append(make_pass_candidate())
 
@@ -653,11 +672,13 @@ class GuandanAgent:
             model_override=model_override,
         )
         self.use_llm = self.config.enabled if use_llm is None else use_llm
+        self.last_llm_metrics: dict[str, Any] = {}
         self.last_llm_error: str | None = None
         self.last_llm_attempted = False
         self.last_llm_valid = False
 
     def decide(self, scene: dict[str, Any]) -> dict[str, Any]:
+        self.last_llm_metrics = {}
         self.last_llm_error = None
         self.last_llm_attempted = False
         self.last_llm_valid = False
@@ -676,6 +697,7 @@ class GuandanAgent:
             if llm_choice:
                 chosen = llm_choice
                 self.last_llm_valid = True
+                self.last_llm_metrics["candidateIndex"] = llm_choice["candidateIndex"]
             else:
                 self.last_llm_error = "LLM CandidateIndex was not one of the legal candidates"
         elif self.last_llm_attempted and not self.last_llm_error:
@@ -684,7 +706,7 @@ class GuandanAgent:
         fallback_emotion = choose_emotion(chosen, context)
         analysis = build_analysis(chosen, context)
         emotion = fallback_emotion
-        if llm_result:
+        if llm_result and self.last_llm_valid:
             analysis = str(llm_result.get("Analysis") or analysis).strip() or analysis
             emotion = sanitize_emotion(llm_result.get("EmotionalExpression"), fallback_emotion, context.hand)
 
@@ -698,19 +720,26 @@ class GuandanAgent:
         if not self.use_llm or not self.config.enabled:
             return None
         self.last_llm_attempted = True
+        client = LLMClient(self.config)
+        start = time.perf_counter()
         try:
-            return LLMClient(self.config).choose_candidate(scene, candidates)
-        except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
-            self.last_llm_error = str(exc)
+            return client.choose_candidate(scene, candidates)
+        except (OSError, ValueError) as exc:
+            self.last_llm_error = str(exc) or type(exc).__name__
             return None
+        finally:
+            self.last_llm_metrics = {
+                "elapsedMs": round((time.perf_counter() - start) * 1000, 2),
+                "usage": client.usage,
+                "shownIndices": [item["candidateIndex"] for item in candidates[:LLM_CANDIDATE_LIMIT]],
+            }
 
     @staticmethod
     def _candidate_from_llm(llm_result: dict[str, Any], candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
-        try:
-            candidate_index = int(llm_result.get("CandidateIndex"))
-        except (TypeError, ValueError):
+        candidate_index = llm_result.get("CandidateIndex")
+        if type(candidate_index) is not int:
             return None
-        for candidate in candidates:
+        for candidate in candidates[:LLM_CANDIDATE_LIMIT]:
             if candidate["candidateIndex"] == candidate_index:
                 return candidate
         return None

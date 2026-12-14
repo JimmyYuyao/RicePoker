@@ -1,0 +1,24 @@
+schema: ricepoker
+context: |
+  Language: zh-CN
+  用简体中文写产物，保留 OpenSpec 结构标题、SHALL/MUST、WHEN/THEN 与代码标识。
+  RicePoker 是 Python 掼蛋项目，涵盖人机对局、裁判、自对局、模型、Qt 牌桌及 HTML 复盘。
+  先读 openspec/README.md。不得在变更记录中写入密钥、私有牌谱或未脱敏请求。
+rules:
+  tasks:
+    - 明确说明文件影响。用户可见变更安排 README.md、CHANGELOG.md 和相关专项说明的同步与验证。
+  design:
+    - 说明兼容性和回退步骤。涉及规则时说明规则依据与旧牌谱影响。
+  implementation:
+    - 按任务引用实际文件和可复验结果，区分实测、推断和未验证项。
+    - 在任务之前列出说明文件路径。纯内部改动如无需更新，写明理由。
+  review:
+    - 记录审核身份、自审或独立审核、发现、修复、复验、遗留风险。
+    - 复核实际说明文件、命令、示例与兼容性，或核实无需更新的理由。
+operations:
+  apply:
+    guidance:
+      - 完成一个任务后同步实施证据和复选框。保留被取代的决策及替代关系。
+  archive:
+    guidance:
+      - 按 openspec/README.md 运行项目检查和严格校验，确认审核结论后再同步归档。

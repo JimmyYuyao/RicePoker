@@ -17,7 +17,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from rice_poker.guandan_agent import (  # noqa: E402
-    EMOTIONAL_EXPRESSIONS,
+    MAX_EMOTION_LENGTH,
+    leaks_private_emotion,
     LLM_CANDIDATE_LIMIT,
     GuandanAgent,
     LLMClient,
@@ -147,15 +148,19 @@ def random_scene(rng: random.Random, index: int, forced_case: str | None = None)
     )
 
 
+def valid_emotion(value: Any) -> bool:
+    return (isinstance(value, str) and 0 < len(value.strip()) <= MAX_EMOTION_LENGTH
+            and not leaks_private_emotion(value))
+
+
 def validate_raw_llm(raw: dict[str, Any] | None, candidates: list[dict[str, Any]]) -> list[str]:
     errors: list[str] = []
     if not isinstance(raw, dict):
         return ["LLM did not return a JSON object"]
 
     allowed_indices = {item["candidateIndex"] for item in candidates[:LLM_CANDIDATE_LIMIT]}
-    try:
-        candidate_index = int(raw.get("CandidateIndex"))
-    except (TypeError, ValueError):
+    candidate_index = raw.get("CandidateIndex")
+    if type(candidate_index) is not int:
         errors.append("CandidateIndex is missing or not an integer")
     else:
         if candidate_index not in allowed_indices:
@@ -163,8 +168,8 @@ def validate_raw_llm(raw: dict[str, Any] | None, candidates: list[dict[str, Any]
 
     if not isinstance(raw.get("Analysis"), str) or not raw["Analysis"].strip():
         errors.append("Analysis is missing or empty")
-    if raw.get("EmotionalExpression") not in EMOTIONAL_EXPRESSIONS:
-        errors.append("EmotionalExpression is not in the allowed Chinese whitelist")
+    if not valid_emotion(raw.get("EmotionalExpression")):
+        errors.append("EmotionalExpression is missing, too long, or reveals private information")
     return errors
 
 
@@ -174,8 +179,8 @@ def validate_agent_output(output: dict[str, Any], candidates: list[dict[str, Any
         errors.append("agent output keys must be exactly Analysis, Play, EmotionalExpression")
     if not isinstance(output.get("Analysis"), str) or not output["Analysis"].strip():
         errors.append("agent Analysis is missing or empty")
-    if output.get("EmotionalExpression") not in EMOTIONAL_EXPRESSIONS:
-        errors.append("agent EmotionalExpression is not in the allowed Chinese whitelist")
+    if not valid_emotion(output.get("EmotionalExpression")):
+        errors.append("agent EmotionalExpression is missing, too long, or reveals private information")
 
     play = output.get("Play")
     if not isinstance(play, dict):

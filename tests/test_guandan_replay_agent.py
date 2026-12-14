@@ -13,7 +13,6 @@ from rice_poker.guandan_replay_agent import (
     llm_refine_report,
     post_check_report,
     replay_candidate_score,
-    repair_legacy_invalid_pass_rounds,
     write_html_report,
 )
 from rice_poker.guandan_simulator import fast_legal_plays
@@ -72,7 +71,7 @@ class GuandanReplayAgentTest(unittest.TestCase):
         game = sample_unable_replay()
         self.assertEqual(extract_game({"game": game})["gameId"], "replay_agent_unit")
 
-    def test_analyze_replay_repairs_legacy_invalid_passes_after_borrow_wind(self):
+    def test_analyze_replay_preserves_classic_passes_before_borrow_wind(self):
         players = ["u001", "u002", "u003", "u004"]
         hands = deal(players, seed="legacy-pass-repair", starter="u001")
         u001_cards = sorted(hands["u001"], key=single_value)
@@ -106,16 +105,14 @@ class GuandanReplayAgentTest(unittest.TestCase):
             "rounds": rounds,
         }
 
-        repaired, validation, skipped = repair_legacy_invalid_pass_rounds(game)
         report = analyze_replay(game, "u003")
-
-        self.assertTrue(validation["ok"], validation["errors"])
-        self.assertEqual(len(skipped), 3)
-        self.assertEqual(len(repaired["rounds"]), len(game["rounds"]) - 3)
-        self.assertEqual(report["legacyRepair"]["skippedCount"], 3)
+        self.assertNotIn("legacyRepair", report)
+        self.assertEqual(report["ruleset"], "classic")
+        self.assertEqual(report["focusTurns"][-2]["action"], "pass")
+        self.assertEqual(len(report["focusTurns"]), 28)
         self.assertEqual(report["focusTurns"][-1]["turn"], turn)
 
-    def test_analyze_replay_best_effort_for_legacy_borrow_wind_turn_order(self):
+    def test_analyze_replay_rejects_inconsistent_borrow_wind_turn_order(self):
         players = ["u001", "u002", "u003", "u004"]
         hands = deal(players, seed="legacy-borrow-wind-order", starter="u001")
         u001_cards = sorted(hands["u001"], key=single_value)
@@ -148,12 +145,8 @@ class GuandanReplayAgentTest(unittest.TestCase):
             "rounds": rounds,
         }
 
-        report = analyze_replay(game, "u002")
-
-        self.assertTrue(report["legacyRepair"]["bestEffort"])
-        self.assertEqual(report["legacyRepair"]["skippedCount"], 1)
-        self.assertEqual(report["legacyRepair"]["ignoredTurnOrderErrors"][0]["turn"], turn)
-        self.assertEqual(report["focusTurns"][-1]["turn"], turn)
+        with self.assertRaisesRegex(ValueError, f"turn {turn}"):
+            analyze_replay(game, "u002")
 
     def test_write_html_report_injects_json_into_template_script(self):
         report = analyze_replay(sample_unable_replay(), "u001")

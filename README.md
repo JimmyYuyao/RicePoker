@@ -1,17 +1,72 @@
-# RicePoker Guandan Referee
+# RicePoker · 掼蛋
 
-本项目先实现掼蛋对局的 referee 层：负责发牌、记牌、校验出牌是否合法、维护回合状态，并在一副牌结束时计算上游方升级数和胜负结果。后续的复盘 agent 可以在 referee 产出的结构化结果上继续做评分、建议和自然语言分析。
+和三名本地 AI 打一场双人组队掼蛋，也可以让四个 Agent 自动对局，逐手回放并从任一玩家视角生成复盘报告。**人机模式、裁判、规则模拟和命令行规则复盘均可离线使用，无需 API Key。**
 
-规则来源：仓库根目录的 `掼蛋规则.docx`。项目内可加载规则 skill 位于 `skills/guandan/SKILL.md`。
+[人机操作](#人机掼蛋) · [离线复盘](#离线复盘) · [命令总览](#命令总览) · [更新日志](CHANGELOG.md) · [开发与审核流程](openspec/README.md)
 
-LLM 出牌 agent 和复盘 agent 会在请求中读取并附带 `skills/guandan/SKILL.md` 原文；代码里的短策略摘要只作为补充上下文。
+## Windows 快速开始
 
-## Requirements
+推荐使用 64 位 Python 3.12。在 PowerShell 中获取项目，已有仓库可直接进入项目根目录。
+
+```powershell
+git clone https://github.com/JimmyYuyao/RicePoker.git
+cd RicePoker
+```
+
+首次运行前创建环境并安装依赖。已有 `.venv` 的用户更新仓库后重新执行安装依赖的命令即可。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\Play.cmd
+```
+
+以后双击 [Play.cmd](Play.cmd) 即可开局。要直接使用规则 AI 并复现首副发牌，可以运行 `.\Play.cmd --engine rule --seed rice-human-test`。其他系统在已安装依赖的 Python 环境中运行 `python -m rice_poker.guandan_play`。
+
+## 人机掼蛋
+
+你在下方南座，北座是 AI 搭档，东西两家是 AI 对手。首副你先出，之后按升级、进贡和抗贡规则决定首出。三名 AI 默认使用 [ScoreNet 本地模型](models/scorenet/README.md)，不需要 API Key。只有唯一合法动作时直接执行。模型不可用时会提示并自动改用项目内置规则 AI。轮到你或本副结束后，可在右上角切换 AI。
+
+![人机掼蛋实机画面](docs/human-play.png)
+
+| 操作 | 方法 |
+|---|---|
+| 选牌 | 左键点选或拖选。两副牌中相同的牌可分别选择 |
+| 取消选择 | 再点一次、右键、按 Esc 或点击「重选」 |
+| 提示 | 由本地规则 AI 预选手牌或建议过牌。仍需手动确认 |
+| 出牌 | 点击「出牌」或按回车键。可声明多种牌型时先选择牌型 |
+| 过牌 | 跟牌时点击「过牌」或按空格键，领出时不可过牌 |
+| 赛后 | 「查看回放」打开本副牌谱。「下一副」继承等级及名次，自动处理贡还牌，过 A 后可以再开一场 |
+
+已完成的牌谱保存在 `out/human/时间戳/`。对局中只显示自己的手牌、他人余量和公开动作。赛后牌谱包含四家起手牌，请留意分享范围。中途关闭不会保存未结束的牌局。
+
+查看牌谱的 `decisionSource` 可区分玩家操作（`human`）、模型选择（`scorenet`）、规则选择（`rule`）和唯一合法动作（`forced`）。[模型来源、适配范围与故障处理](models/scorenet/README.md)说明了本地推理的输入、超时与限制。
+
+## 离线复盘
+
+在 Windows 项目根目录用自带的[示例牌谱](tests/fixtures/guandan/classic.json)校验牌局，再生成玩家 `u001` 的 HTML 复盘。把输入路径和 `--focus` 改成自己的单局文件及玩家编号，即可分析自己的对局。
+
+```powershell
+.\.venv\Scripts\python.exe -B -m rice_poker.guandan_referee tests/fixtures/guandan/classic.json
+.\.venv\Scripts\python.exe -B -m rice_poker.guandan_replay_agent tests/fixtures/guandan/classic.json --focus u001 --output out/v2/classic-u001.html
+```
+
+用浏览器打开 `out/v2/classic-u001.html`。如需逐手回放，用 `.\.venv\Scripts\python.exe -B -m rice_poker.guandan_visualizer tests/fixtures/guandan/classic.json` 打开牌桌，按左右方向键切换步骤。回放窗口也可点「人机对局」开始新游戏。
+
+## 开发与说明同步
+
+- 按 [OpenSpec 六阶段流程](openspec/README.md)记录立项、规格、决策、任务、实施与审核。[调研及基线](docs/RicePoker-调研与优化方案.md)和[已归档变更](openspec/changes/archive/)可用于追溯决策与验证结果。
+- 用户能感知的变化应同时更新本页和 [CHANGELOG.md](CHANGELOG.md)。实施时列出说明文件，审核时实测示例并记录结果。纯内部改动需写明免更原因。详见[说明同步和归档检查](openspec/README.md#同步说明文件)。
+- 规则以仓库内的 [掼蛋规则](掼蛋规则.docx) 为依据。在线出牌与复盘请求会附带 [掼蛋技能说明](skills/guandan/SKILL.md)。
+- 牌桌与报告使用同一套 [54 张牌面](assets/rice_court/proof.jpg)。[原始图集与排印方法](assets/rice_court/README.md)可用于重新制作牌面。
+
+## 环境与依赖
 
 - Python 3.11+ 推荐。
 - 核心 referee、规则 agent、模拟器、复盘 HTML 生成基本只依赖 Python 标准库。
 - GUI 需要 Qt 绑定，默认 `requirements.txt` 安装 `PyQt5`；代码也支持 `PySide6`，如果你更习惯 PySide6，可以手动安装 `PySide6` 替代 PyQt5。
 - 角色头像透明处理和部分可视化测试需要 `Pillow`。
+- 人机模式的 ScoreNet 使用 `numpy` 和 `onnxruntime` 在独立 CPU 进程中推理。仅玩规则 AI 时可以只安装 Qt 和 Pillow。
 - LLM 调用使用标准库 `urllib`，不需要额外 HTTP 客户端。
 
 安装依赖：
@@ -22,19 +77,15 @@ python -m pip install -r requirements.txt
 
 如果只跑 referee、规则模拟、命令行复盘，不启动 GUI，通常可以不装 Qt；但为了完整运行测试和可视化，建议安装 `requirements.txt`。
 
-## 配置 `.env`
+## 可选的在线模型配置
 
-先复制模板：
+仅在需要调用在线模型时配置 `.env`。请勿提交密钥。首次设置时在 PowerShell 运行以下命令，保留已有配置。
 
-```bash
-copy .env.example .env
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Linux/macOS:
-
-```bash
-cp .env.example .env
-```
+Linux 或 macOS 可用 `test -e .env || cp .env.example .env`。
 
 当前推荐的 DeepSeek 配置：
 
@@ -54,28 +105,22 @@ DS_MAX_TOKENS=65536
 
 ## 命令总览
 
-下面所有命令都在仓库根目录执行。
+下文在仓库根目录执行，`python` 指安装了依赖的解释器。Windows 未激活虚拟环境时，可将 `python` 替换为 `.\.venv\Scripts\python.exe`。
 
-### 测试与语法检查
+### 测试与依赖检查
 
-运行全部单元测试：
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-检查主要模块语法：
-
-```bash
-python -m py_compile rice_poker\guandan_referee.py rice_poker\guandan_agent.py rice_poker\guandan_simulator.py rice_poker\guandan_llm_match.py rice_poker\guandan_replay_agent.py rice_poker\guandan_visualizer.py
+```sh
+python -B -m pip check
+python -B -m unittest discover -s tests -v
 ```
 
 ### Referee：发牌与校验
 
-校验一局 JSON：
+可直接校验裸单局或包含 `game` 对象的单局文件。缺少 `initialHands` 时必须提供可复现的 `dealSeed`。整场索引需先选择一副，Qt 可以直接打开整场。
 
 ```bash
-python -m rice_poker.guandan_referee path\to\hand.json
+python -m rice_poker.guandan_referee tests/fixtures/guandan/classic.json
+python -m rice_poker.guandan_referee tests/fixtures/guandan/immediate.json
 ```
 
 按四个玩家发牌：
@@ -175,7 +220,7 @@ python scripts\test_guandan_agent_llm.py --provider deepseek --timeout 30 --max-
 从 2 开始，用规则 agent 打到过 A：
 
 ```bash
-python -m rice_poker.guandan_simulator --seed full-match-001 --max-hands 120 --output out\guandan_match_simulation.json --summary-only
+python -m rice_poker.guandan_simulator --seed full-match-001 --max-hands 120 --output out\v2\simulation.json --summary-only
 ```
 
 输出完整 JSON 到 stdout：
@@ -189,7 +234,7 @@ python -m rice_poker.guandan_simulator --seed demo --max-hands 20
 只用规则 agent，不调用 LLM：
 
 ```bash
-python -m rice_poker.guandan_llm_match --seed four-agent-rule-001 --max-hands 120 --output-dir out\guandan_four_agent_match_rule_run --no-llm --summary-only
+python -m rice_poker.guandan_llm_match --seed four-agent-full-001 --max-hands 120 --output-dir out\v2\four-agent --no-llm --summary-only
 ```
 
 使用 DeepSeek flash，允许失败时规则兜底：
@@ -227,35 +272,35 @@ python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --qu
 规则复盘，不调用 LLM：
 
 ```bash
-python -m rice_poker.guandan_replay_agent path\to\hand.json --focus u001 --output out\replay_u001.html
+python -m rice_poker.guandan_replay_agent tests/fixtures/guandan/classic.json --focus u001 --output out/v2/classic-u001.html
 ```
 
 使用 DeepSeek pro 润色/复核复盘：
 
 ```bash
-python -m rice_poker.guandan_replay_agent path\to\hand.json --focus u001 --use-llm --env .env --provider deepseek --output out\replay_u001.html
+python -m rice_poker.guandan_replay_agent tests/fixtures/guandan/classic.json --focus u001 --use-llm --env .env --provider deepseek --output out/v2/classic-u001.html
 ```
 
 指定 HTML 模板：
 
 ```bash
-python -m rice_poker.guandan_replay_agent path\to\hand.json --focus u001 --template templates\guandan_replay_report.html --output out\replay_u001.html
+python -m rice_poker.guandan_replay_agent tests/fixtures/guandan/classic.json --focus u001 --template templates\guandan_replay_report.html --output out/v2/classic-u001.html
 ```
 
-历史旧日志兼容：如果旧版四 agent 日志里有已关闭牌圈后多写的空 `PASS`，复盘会跳过这些无效行；如果只剩旧借风顺序造成的纯 `out of turn` 差异，会以 `bestEffort` 模式继续生成，并在报告 JSON 的 `legacyRepair` 字段里记录。
+未标版本的牌谱按两套借风规则判定。裁判在首位玩家出完后，按两套规则从头核验。若结果存在歧义，须在副本里显式指定 `ruleset`。错序、伪造余牌或无法核验的牌谱会提示出错手号，不生成正式评分。兼容重放保留全部动作，报告标注适用规则与推断状态。
 
 ### PyQt GUI 可视化
 
 打开单局 JSON：
 
 ```bash
-python -m rice_poker.guandan_visualizer out\guandan_tribute_log_check\hand_002_team-A-level-5_team-B-level-2_current-5.json
+python -m rice_poker.guandan_visualizer tests/fixtures/guandan/classic.json
 ```
 
 打开整场 `match_summary.json`：
 
 ```bash
-python -m rice_poker.guandan_visualizer out\guandan_four_agent_match_rule_run\match_summary.json
+python -m rice_poker.guandan_visualizer out\v2\four-agent\match_summary.json
 ```
 
 打开只有 `hand_*.json`、没有 `match_summary.json` 的历史目录：
@@ -266,13 +311,16 @@ python -m rice_poker.guandan_visualizer out\guandan_four_agent_match\live_202606
 
 GUI 内按钮：
 
-- `打开 JSON`：选择单局 JSON、`match_summary.json`，或可加载的历史目录。
+- `人机对局` 打开本地牌桌，与三名 AI 组队对战。
+- `打开 JSON` 选择单局 JSON 或 `match_summary.json`。历史目录可通过命令行传入。
 - `实时对局`：启动四 agent 实时对局，默认读 `.env`。
 - `停止实时`：请求停止实时对局，等待当前 agent 返回后停。
 - `当前牌局复盘`：按当前选中的 `复盘视角` 立即生成 HTML 报告。
 - `赛后复盘`：已结束牌局直接生成；实时局未结束时登记请求，等该局结束自动生成。
 
-### 扑克牌素材下载
+### 旧版扑克牌素材下载
+
+牌桌和复盘已自带新版牌面。以下命令仅用于获取旧版参考素材，默认写入独立目录。
 
 查看下载计划，不联网下载：
 
@@ -280,7 +328,7 @@ GUI 内按钮：
 python scripts\download_poker_cards.py --dry-run
 ```
 
-下载 54 张牌面到 `assets/poker_cards`：
+下载 54 张旧牌面到 `out/legacy_poker_cards`：
 
 ```bash
 python scripts\download_poker_cards.py
@@ -301,17 +349,20 @@ python scripts\download_poker_cards.py --all --output-dir assets\poker_article_i
 指定源文件、超时和下载间隔：
 
 ```bash
-python scripts\download_poker_cards.py --source 牌库.txt --output-dir assets\poker_cards --timeout 20 --delay 0.1
+python scripts\download_poker_cards.py --source 牌库.txt --output-dir out\legacy_poker_cards --timeout 20 --delay 0.1
 ```
 
-## 第一版范围
+## 裁判范围
 
 - 四人两两结对，使用两副扑克牌，共 108 张，每人 27 张。
 - 支持级牌与红心级牌配牌。
 - 支持牌型：单张、对子、三连对、三同张、三同连张、三带对、顺子、炸弹、同花顺、四大天王。
 - 支持逆时针出牌、过牌、一圈结束、借风出牌、玩家出完牌后的名次记录。
 - 支持一副牌终局结算：上游方搭档二游升 3 级，搭档三游升 2 级，搭档下游升 1 级；过 A 单独标记。
-- 贡牌、还牌、抗贡、报牌先作为对局数据字段预留，第一版 referee 不强制执行赛前贡还牌流程。
+- `schemaVersion=2` 的新局记录 `ruleset`、`dealStarter`、`dealtHands`、`tribute` 和 `initialHands`。裁判核对交换对象、最高贡牌、还牌上限、首出及牌张守恒。旧版缺失的交换明细无法追验。
+- `classic` 在出完后等待其余在场玩家按序跟牌，所有人过牌后由搭档借风。`immediate` 保留旧版立即借风。双上或三人出完时直接结算。
+- 过 A 沿用胜方自身级别为 A 且搭档非末位的判定，当前桌面级牌可以不同。
+- Python 可用 `GuandanReferee(game).start()` 创建显式规则的初始状态。每次调用 `apply(action)` 后检查 `accepted`，用 `snapshot()` 读取牌权与牌圈，用 `finish()` 查询结算。导入旧谱时用 `validate_game(data)` 完成规则推断。
 
 ## 牌张编码
 
@@ -324,6 +375,8 @@ python scripts\download_poker_cards.py --source 牌库.txt --output-dir assets\p
 两副牌中重复牌直接重复写同一个编码，例如 `["3H", "3H"]` 表示两张红心 3。referee 使用计数方式记牌，不要求为两副牌增加额外序号。
 
 ## 掼蛋对局数据格式
+
+下方输入输出为字段示意，省略了部分手牌和动作。可直接运行的完整旧谱见 [回归样本](tests/fixtures/guandan/)，新版牌谱可用下文离线命令生成。
 
 ```json
 {
@@ -455,7 +508,9 @@ python scripts\download_poker_cards.py --source 牌库.txt --output-dir assets\p
 
 当 `rankResult.passedA` 为 `true` 时，结果会额外包含 `matchWinnerTeam`，表示整局胜方。
 
-## JS SDK 接口改为掼蛋模式
+## JS SDK 接口草案
+
+本仓库尚未提供 JS SDK 或相应服务。以下示例仅描述计划中的调用形式。
 
 ```js
 import { ReplaySDK } from '@game/guandan-replay-sdk'
@@ -493,7 +548,9 @@ sdk.analyzeStream({
 const history = await sdk.getHistory({ uid: 'u001', limit: 10 })
 ```
 
-## Agent 输出格式
+### SDK 草案中的复盘输出
+
+以下是待设计的字段示例。当前 [Python 复盘器](rice_poker/guandan_replay_agent.py)使用 `good`、`bad`、`unable` 三种逐手评价。
 
 ```json
 {
@@ -520,7 +577,7 @@ const history = await sdk.getHistory({ uid: 'u001', limit: 10 })
 }
 ```
 
-## Agent Prompt 模板改为掼蛋
+### SDK 草案中的复盘提示词
 
 ```text
 # System Prompt
@@ -542,19 +599,7 @@ const history = await sdk.getHistory({ uid: 'u001', limit: 10 })
 {{guandan_referee_checked_game_json}}
 ```
 
-## Python referee 使用
-
-校验对局文件：
-
-```bash
-python -m rice_poker.guandan_referee path/to/game.json
-```
-
-按玩家列表发牌：
-
-```bash
-python -m rice_poker.guandan_referee --deal u001,u002,u003,u004 --seed demo
-```
+## 合法出牌请求示例
 
 列出当前手牌中所有能压过上一手的打法：
 
@@ -574,26 +619,6 @@ python skills/guandan/scripts/list_legal_plays.py request.json
   },
   "includePass": true
 }
-```
-
-## 扑克牌素材下载
-
-`牌库.txt` 是 B 站扑克牌素材页的 HTML dump。可以用脚本抽取正文图片并下载：
-
-```bash
-python scripts/download_poker_cards.py
-```
-
-默认下载 54 张牌面图到 `assets/poker_cards`，跳过页面开头的封面/总览说明图，并按项目牌码命名为 `AS.jpg`、`2S.jpg`、...、`BJ.jpg`。先查看计划但不下载：
-
-```bash
-python scripts/download_poker_cards.py --dry-run
-```
-
-如果想把封面、总览等正文图片也一起下载：
-
-```bash
-python scripts/download_poker_cards.py --all --output-dir assets/poker_article_images
 ```
 
 ## Guandan Agent
@@ -637,7 +662,7 @@ python -m rice_poker.guandan_agent scene.json
 python -m rice_poker.guandan_agent scene.json --no-llm
 ```
 
-输出固定为英文 key，`EmotionalExpression` 的内容来自受限中文白名单：
+输出字段名固定。`EmotionalExpression` 是经过手牌泄露检查的中文短句。
 
 ```json
 {
@@ -703,9 +728,9 @@ python scripts/test_guandan_agent_llm.py --provider deepseek-flash --model deeps
 - `一把出清，牌桌见分晓。`
 - `这炸弹先收着，关键时刻再响。`
 
-情绪表达仍然是受限集合，只围绕牌局和出牌，不做人身攻击、不输出脏话。
+模型可自由生成 36 字以内的中文短句，内容限于公开牌局和节奏。程序过滤明显泄露手牌的台词，必要时使用规则短句。
 
-DeepSeek flash 已完成 20 个随机场景 smoke test，结果保存在：
+仓库保留了早期 DeepSeek flash 20 个随机场景的测试结果，本轮离线验收未调用线上模型。
 
 - `out/deepseek_flash_20_scenarios_summary.json`
 - `out/deepseek_flash_batch1.json`
@@ -715,27 +740,29 @@ DeepSeek flash 已完成 20 个随机场景 smoke test，结果保存在：
 
 ## 完整牌局模拟
 
-模拟器会从 `2` 开始自动发牌、让四个规则 agent 出牌、每副牌结束后调用 referee 校验，并持续升级直到某队打 `A` 且过 A。
+模拟器会从 `2` 开始自动发牌、让四个规则 agent 出牌、每副牌结束后调用 referee 校验，并持续升级直到某队过 A。
 
 ```bash
-python -m rice_poker.guandan_simulator --seed full-match-001 --max-hands 120 --output out/guandan_match_simulation.json --summary-only
+python -m rice_poker.guandan_simulator --seed full-match-001 --max-hands 120 --output out/v2/simulation.json --summary-only
 ```
 
-本地示例结果：
+本地复验 `full-match-001` 共 11 副、927 手，B 队过 A，最终 A 队为 J、B 队为 A。11 副均通过独立复验。命令会写入一份包含 `hands` 的整场 JSON。
 
-- `handsPlayed`: `9`
-- `matchWinnerTeam`: `A`
-- `finalLevels`: `{ "A": "A", "B": "6" }`
-- 所有副牌 `validationOk`: `true`
+## 离线回归和同牌换边
 
-完整 replay 保存在 `out/guandan_match_simulation.json`。
+```bash
+python -B -m unittest discover -s tests
+python -B scripts/evaluate_guandan.py --seed rice-paired --pairs 100
+```
+
+每组使用同一发牌、级数 2 和同一首出，把可选残局策略分别交给 A、B 两队。余牌不超过 8 张时，该策略估算连续领出所需的最少手数。统计胜率、保守的 95% 区间、每副平均升级数、双上率与运行异常。100 组试验中实验策略赢 101 副，原策略赢 99 副，证据不足以改变默认策略。离线程序记录超时异常，不模拟网络延迟。
 
 ## 四 Agent 实战编排
 
 `rice_poker.guandan_llm_match` 会把四个玩家分别绑定到四个 agent，referee 每轮把场面传给当前 agent，并把 agent 返回的出牌记录进本局 replay。每一局单独写一个文件，整场另写 `match_summary.json`。单局文件名包含双方等级和当前级牌，例如 `hand_001_team-A-level-2_team-B-level-2_current-2.json`。
 
 agent 每次收到的输入包含：
-- `cardCounter` / `unseenCardCounts`：每张牌在未知区还剩多少，已扣除已出牌和自己的手牌。
+- `cardCounter`：每张牌在未知区还剩多少，已扣除已出牌和自己的手牌。
 - `remainingCounts`：四家剩余手牌数。
 - `levelRank` / `levels`：当前级牌和双方级数。
 - `hand`：当前 agent 自己的手牌。
@@ -756,15 +783,19 @@ agent 每次收到的输入包含：
 python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --strict-llm --seed four-agent-llm-001 --max-hands 120 --output-dir out/guandan_four_agent_match_llm --summary-only
 ```
 
-`--strict-llm` 表示每一手都必须由 LLM 在 `legalCandidates` 中选择；如果 LLM 连接失败、JSON 不合法、`CandidateIndex` 不在候选中，或出牌无法通过 referee 校验，程序会立即停止，不会使用规则引擎替它打。
+模型只收到排名前 8 个可执行候选，`CandidateIndex` 必须是本次展示过的整数编号。`--strict-llm` 要求每手都调用并返回合法编号，失败即停止。普通模式会回退到规则出牌及对应说明。
+
+- `--skip-forced` 可在普通模式下跳过唯一候选的请求。严格模式忽略该选项。
+- 默认牌谱省略逐手 `agentInput`。需要审计时加 `--record-inputs`，这会保留手牌与全部可执行候选。两种牌谱都含四家初始牌，只应在适当范围共享。
+- 模型调用在 `agentOutput.llmMetrics` 记录展示编号、有效选择、耗时及服务商实际返回的 token 用量。回退可查 `llmError` 和 `fallbackReason`。
 
 运行时默认会把过程日志输出到 stderr，包括 match 开始、四个 agent 的 key 映射、每局文件名、贡牌/还牌/抗贡、每手出牌、LLM 状态、每局结果和最终结果。最终 JSON 仍输出到 stdout；需要纯 JSON 时加 `--quiet`。
 
 从第二局起会根据上一局名次记录并执行贡还牌：
 - 单贡：下游向上游进贡最大牌，红心级牌除外。
-- 双下：下游贡上游，三游贡二游。
-- 贡方合计抓到两张大王则抗贡，本局不交换。
-- 上游按当前实现还最小的 `10` 以下牌。
+- 双贡时，大贡给上游，小贡给二游，同点按顺时针进贡。贡给上游者首出。
+- 贡方合计抓到两张大王则抗贡，本局不交换，由上游首出。
+- 还牌可选牌面不超过 10 的牌。模拟器在可还牌中选牌力最低的一张。若没有可还牌，程序报告错误，等待明确地方规则。
 
 单局 JSON 中会同时保存 `dealtHands`（发牌后、贡牌前）、`initialHands`（贡还牌后，供 referee 校验和开打）、`tribute.gives[]`、`tribute.returns[]`、`tribute.antiTribute`。
 
@@ -777,7 +808,7 @@ python -m rice_poker.guandan_visualizer out/guandan_tribute_log_check/match_summ
 
 也可以直接打开单局 JSON：
 ```bash
-python -m rice_poker.guandan_visualizer out/guandan_tribute_log_check/hand_002_team-A-level-5_team-B-level-2_current-5.json
+python -m rice_poker.guandan_visualizer tests/fixtures/guandan/classic.json
 ```
 
 界面布局：
@@ -793,9 +824,9 @@ python -m rice_poker.guandan_visualizer out/guandan_tribute_log_check/hand_002_t
 
 如果想先验证 referee、记录和单局文件落盘，不打 API：
 ```bash
-python -m rice_poker.guandan_llm_match --seed four-agent-full-001 --max-hands 120 --output-dir out/guandan_four_agent_match_rule_run --no-llm --summary-only
+python -m rice_poker.guandan_llm_match --seed four-agent-full-001 --max-hands 120 --output-dir out/v2/four-agent --no-llm --summary-only
 ```
 
-本地规则模式已跑通一整场：`handsPlayed=16`，`matchWinnerTeam=B`，所有单局 `validationOk=true`，单局文件位于 `out/guandan_four_agent_match_rule_run/hand_*_team-*-level-*_team-*-level-*_current-*.json`。
+本地复验 `four-agent-full-001` 共 12 副、995 手，A 队过 A，最终 A 队为 A、B 队为 K。12 副均通过独立复验。
 
-已完成一次 DeepSeek flash 四 agent 探针：前 4 次决策真实调用 LLM，后续规则兜底继续打完整场，`handsPlayed=14`，`matchWinnerTeam=B`，所有单局 `validationOk=true`，结果位于 `out/guandan_four_agent_match_llm_probe_verified/`。前 4 手 `agentOutput` 均无 `llmError`。
+以下为仓库旧版本的 DeepSeek flash 四 agent 探针结果。前 4 次决策真实调用 LLM，后续规则兜底继续打完整场，`handsPlayed=14`，`matchWinnerTeam=B`，所有单局 `validationOk=true`，结果位于 `out/guandan_four_agent_match_llm_probe_verified/`。前 4 手 `agentOutput` 均无 `llmError`。

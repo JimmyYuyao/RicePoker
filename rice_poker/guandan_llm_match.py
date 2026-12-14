@@ -19,18 +19,13 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from .guandan_agent import GuandanAgent, LLMConfig, load_env_values, load_llm_config
-from .guandan_referee import RANKS, analyze_play, deal, deck_counter, normalize_card, point_value, validate_game
-from .guandan_simulator import (
-    DEFAULT_PLAYERS,
-    agent_decide,
-    complete_finish_order,
-    fast_legal_plays,
-    partner_of,
-    pass_play,
-    player_ids,
-    remove_cards,
-    sorted_cards,
-    team_map,
+from .guandan_plays import decision_plays
+from .guandan_referee import (
+    CLASSIC, GuandanReferee, analyze_play, build_tribute, deal, deal_starter, deck_counter,
+    validate_game,
+)
+from .guandan_table import (
+    DEFAULT_PLAYERS, agent_decide, fast_legal_plays, pass_play, player_ids, sorted_cards, team_map,
 )
 
 
@@ -76,110 +71,6 @@ def hand_filename(hand_no: int, levels: dict[str, str], level_rank: str) -> str:
         for team, level in sorted(levels.items(), key=lambda item: str(item[0]))
     ]
     return f"hand_{hand_no:03d}_{'_'.join(level_parts)}_current-{safe_filename_token(level_rank)}.json"
-
-
-def card_power_key(card: str, level_rank: str) -> tuple[int, int, str]:
-    code = normalize_card(card)
-    if code == "BJ":
-        return (16, 0, code)
-    if code == "SJ":
-        return (15, 0, code)
-    rank, suit = code[:-1], code[-1]
-    return (point_value(rank, level_rank), "H S C D".split().index(suit), code)
-
-
-def choose_tribute_card(hand: list[str], level_rank: str) -> str:
-    wildcard = f"{level_rank}H"
-    candidates = [card for card in hand if normalize_card(card) != wildcard]
-    if not candidates:
-        candidates = list(hand)
-    return max(candidates, key=lambda card: card_power_key(card, level_rank))
-
-
-def is_returnable_card(card: str) -> bool:
-    code = normalize_card(card)
-    if code in {"SJ", "BJ"}:
-        return False
-    return code[:-1] in set(RANKS[:9])
-
-
-def choose_return_card(hand: list[str], level_rank: str) -> str:
-    candidates = [card for card in hand if is_returnable_card(card)]
-    if not candidates:
-        candidates = list(hand)
-    return min(candidates, key=lambda card: card_power_key(card, level_rank))
-
-
-def tribute_pairs(previous_finish_order: list[str], teams: dict[str, str]) -> list[dict[str, str]]:
-    if len(previous_finish_order) < 4:
-        return []
-    order = list(previous_finish_order)
-    if teams[order[0]] == teams[order[1]]:
-        return [
-            {"from": order[3], "to": order[0], "reason": "double_tribute_last_to_first"},
-            {"from": order[2], "to": order[1], "reason": "double_tribute_third_to_second"},
-        ]
-    return [{"from": order[-1], "to": order[0], "reason": "single_tribute_last_to_first"}]
-
-
-def build_tribute(
-    *,
-    hands: dict[str, list[str]],
-    players: list[str],
-    teams: dict[str, str],
-    level_rank: str,
-    previous_finish_order: list[str] | None,
-) -> dict[str, Any]:
-    if not previous_finish_order:
-        return {
-            "enabled": False,
-            "antiTribute": False,
-            "reason": "first_hand",
-            "previousFinishOrder": [],
-            "gives": [],
-            "returns": [],
-        }
-
-    full_order = complete_finish_order(players, list(previous_finish_order))
-    pairs = tribute_pairs(full_order, teams)
-    giver_ids = [pair["from"] for pair in pairs]
-    big_jokers = sum(Counter(hands[uid])["BJ"] for uid in giver_ids)
-    anti = bool(pairs and big_jokers >= 2)
-    tribute: dict[str, Any] = {
-        "enabled": True,
-        "antiTribute": anti,
-        "reason": "anti_tribute" if anti else ("double_tribute" if len(pairs) == 2 else "single_tribute"),
-        "previousFinishOrder": full_order,
-        "gives": [],
-        "returns": [],
-    }
-    if anti:
-        tribute["antiPlayers"] = giver_ids
-        tribute["antiTributeBigJokers"] = big_jokers
-        return tribute
-
-    transactions: list[tuple[str, str, str, str]] = []
-    for pair in pairs:
-        giver = pair["from"]
-        recipient = pair["to"]
-        give_card = choose_tribute_card(hands[giver], level_rank)
-        return_card = choose_return_card(hands[recipient], level_rank)
-        transactions.append((giver, recipient, give_card, return_card))
-        tribute["gives"].append(
-            {"from": giver, "to": recipient, "card": give_card, "reason": pair["reason"]}
-        )
-        tribute["returns"].append(
-            {"from": recipient, "to": giver, "card": return_card, "reason": "return_under_or_equal_10"}
-        )
-
-    for giver, recipient, give_card, return_card in transactions:
-        hands[giver].remove(give_card)
-        hands[recipient].remove(return_card)
-        hands[recipient].append(give_card)
-        hands[giver].append(return_card)
-        hands[giver] = sorted_cards(hands[giver])
-        hands[recipient] = sorted_cards(hands[recipient])
-    return tribute
 
 
 def tribute_text(tribute: dict[str, Any]) -> str:
@@ -303,7 +194,7 @@ def current_trick_from_referee_state(state: dict[str, Any]) -> dict[str, Any] | 
 
 
 def legal_candidates_for_scene(hand: list[str], previous: dict[str, Any] | None, level_rank: str) -> list[dict[str, Any]]:
-    candidates = fast_legal_plays(hand, previous, level_rank)
+    candidates = decision_plays(fast_legal_plays(hand, previous, level_rank))
     if previous is not None:
         candidates = list(candidates) + [pass_play()]
     return candidates
@@ -340,7 +231,6 @@ def build_agent_scene(
         "players": players,
         "remainingCounts": remaining_counts,
         "cardCounter": recorder,
-        "unseenCardCounts": recorder,
         "legalCandidates": legal_candidates,
         "tribute": tribute,
         "finishOrder": list(finish_order),
@@ -385,6 +275,8 @@ def guarded_decide(
         decision["llmAttempted"] = agent.last_llm_attempted
         decision["llmUsed"] = agent.last_llm_valid
         decision["llmValid"] = agent.last_llm_valid
+        if getattr(agent, "last_llm_metrics", None):
+            decision["llmMetrics"] = agent.last_llm_metrics
         if agent.last_llm_error:
             decision["llmError"] = agent.last_llm_error
 
@@ -404,7 +296,9 @@ def guarded_decide(
     fallback["llmAttempted"] = bool(use_llm_for_turn and agent.last_llm_attempted)
     fallback["llmUsed"] = False
     fallback["llmValid"] = False
-    if agent.last_llm_error:
+    if use_llm_for_turn and getattr(agent, "last_llm_metrics", None):
+        fallback["llmMetrics"] = agent.last_llm_metrics
+    if use_llm_for_turn and agent.last_llm_error:
         fallback["llmError"] = agent.last_llm_error
     fallback["fallbackReason"] = "rule_engine_guard"
     return fallback
@@ -420,7 +314,6 @@ def round_from_decision(turn: int, uid: str, decision: dict[str, Any], hand_size
         "action": action,
         "cards": cards,
         "remainCount": hand_size - len(cards) if action == "play" else hand_size,
-        "agentInput": scene,
         "agentOutput": decision,
     }
     if action == "play":
@@ -431,6 +324,93 @@ def round_from_decision(turn: int, uid: str, decision: dict[str, Any], hand_size
 def write_json(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def new_hand_game(*, hand_no: int, players: list[dict[str, Any]], levels: dict[str, str],
+                  level_rank: str, starter: str, seed: str,
+                  previous_finish_order: list[str] | None = None) -> dict[str, Any]:
+    ids = player_ids(players)
+    teams = team_map(players)
+    first_dealt = deal_starter(ids, teams, previous_finish_order) if previous_finish_order else starter
+    dealt_hands = deal(ids, seed=f"{seed}:hand:{hand_no}", starter=first_dealt)
+    hands = {uid: sorted_cards(cards) for uid, cards in dealt_hands.items()}
+    tribute = build_tribute(
+        hands=hands,
+        players=ids,
+        teams=teams,
+        level_rank=level_rank,
+        previous_finish_order=previous_finish_order,
+    )
+    starter = tribute.get("starter", starter)
+    initial_hands = {uid: sorted_cards(cards) for uid, cards in hands.items()}
+
+    return {
+        "gameId": f"four_agent_{hand_no:03d}",
+        "schemaVersion": 2,
+        "ruleset": CLASSIC,
+        "dealStarter": first_dealt,
+        "game": "guandan",
+        "mode": "classic-four-agent",
+        "levelRank": level_rank,
+        "levels": levels,
+        "players": players,
+        "starter": starter,
+        "dealtHands": dealt_hands,
+        "initialHands": initial_hands,
+        "tribute": tribute,
+        "rounds": [],
+    }
+
+
+def scene_for_turn(referee: GuandanReferee, hand_no: int) -> dict[str, Any]:
+    """Only the acting seat's hand and publicly known state may cross the policy boundary."""
+    game = referee.game_data
+    level_rank = game["levelRank"]
+    players = game["players"]
+    levels = game["levels"]
+    tribute = game["tribute"]
+    turn = len(game["rounds"]) + 1
+    state = referee.snapshot()
+    next_player = state["nextPlayer"]
+    if not next_player:
+        raise ValueError("no active turn")
+    finish_order = list(state["finishOrder"])
+    remaining_counts = {uid: int(count) for uid, count in state["remainingCounts"].items()}
+    played_cards = Counter(state["playedCards"])
+    current_trick = current_trick_from_referee_state(state)
+    previous = previous_from_trick(current_trick)
+    hand_cards = sorted_cards(referee.remaining[next_player].elements())
+    legal = legal_candidates_for_scene(hand_cards, previous, level_rank)
+    return build_agent_scene(
+        uid=next_player,
+        hand_no=hand_no,
+        turn=turn,
+        players=players,
+        levels=levels,
+        level_rank=level_rank,
+        hand=hand_cards,
+        current_trick=current_trick,
+        remaining_counts=remaining_counts,
+        finish_order=finish_order,
+        played_cards=played_cards,
+        legal_candidates=legal,
+        tribute=tribute,
+    )
+
+
+def verified_result(referee: GuandanReferee) -> dict[str, Any]:
+    game = referee.game_data
+    result = referee.finish()
+    full_order = result["finishOrder"]
+    game["result"] = {
+        "winnerTeam": result.get("winnerTeam"),
+        "finishOrder": full_order,
+        "upgrade": result.get("upgrade"),
+    }
+    validation = validate_game(game)
+    if not validation["ok"] or validation["result"] != result or validation["state"] != referee.snapshot():
+        raise RuntimeError(f"replay diverged in {game['gameId']}: {validation['errors']}")
+    return result
 
 
 def iter_four_agent_hand_events(
@@ -444,51 +424,33 @@ def iter_four_agent_hand_events(
     agents: dict[str, GuandanAgent],
     use_llm: bool,
     strict_llm: bool = False,
+    record_inputs: bool = False,
+    skip_forced: bool = False,
+    endgame_team: str | None = None,
     llm_call_limit: int | None = None,
     llm_calls_used: int = 0,
     previous_finish_order: list[str] | None = None,
     logger: Logger | None = None,
 ) -> Iterator[dict[str, Any]]:
-    ids = player_ids(players)
+    game = new_hand_game(hand_no=hand_no, players=players, levels=levels, level_rank=level_rank,
+                         starter=starter, seed=seed, previous_finish_order=previous_finish_order)
     teams = team_map(players)
-    dealt_hands = deal(ids, seed=f"{seed}:hand:{hand_no}", starter=starter)
-    hands = {uid: sorted_cards(cards) for uid, cards in dealt_hands.items()}
-    tribute = build_tribute(
-        hands=hands,
-        players=ids,
-        teams=teams,
-        level_rank=level_rank,
-        previous_finish_order=previous_finish_order,
-    )
-    initial_hands = {uid: list(cards) for uid, cards in hands.items()}
-    rounds: list[dict[str, Any]] = []
-    finish_order: list[str] = []
-    current_trick: dict[str, Any] | None = None
+    starter, tribute = game["starter"], game["tribute"]
+    rounds = game["rounds"]
     turn = 1
-
-    game = {
-        "gameId": f"four_agent_{hand_no:03d}",
-        "game": "guandan",
-        "mode": "classic-four-agent",
-        "levelRank": level_rank,
-        "levels": levels,
-        "players": players,
-        "starter": starter,
-        "dealtHands": dealt_hands,
-        "initialHands": initial_hands,
-        "tribute": tribute,
-        "rounds": rounds,
-    }
     if logger:
         logger(
             f"[hand {hand_no:03d}] start levels={level_text(levels)} "
             f"current={level_rank} starter={starter}"
         )
         logger(f"[hand {hand_no:03d}] tribute {tribute_text(tribute)}")
+    referee = GuandanReferee(game).start()
+    if referee.errors:
+        raise RuntimeError(f"referee rejected initial state: {referee.errors}")
     yield {
         "event": "start",
         "handNo": hand_no,
-        "game": game,
+        "game": {**game, "rounds": []},
         "levelRank": level_rank,
         "levels": levels,
         "starter": starter,
@@ -496,97 +458,41 @@ def iter_four_agent_hand_events(
         "llmCallsUsed": llm_calls_used,
     }
 
-    while True:
-        validation = validate_game(game)
-        if not validation["ok"]:
-            raise RuntimeError(f"referee rejected hand {hand_no}: {validation['errors']}")
-        if validation["result"].get("status") == "finished":
-            break
-
-        state = validation["state"]
-        next_player = state["nextPlayer"]
-        if not next_player:
-            break
-        finish_order = list(state["finishOrder"])
-        remaining_counts = {uid: int(count) for uid, count in state["remainingCounts"].items()}
-        played_cards = Counter(state["playedCards"])
-        current_trick = current_trick_from_referee_state(state)
-        previous = previous_from_trick(current_trick)
-        legal = legal_candidates_for_scene(hands[next_player], previous, level_rank)
-        scene = build_agent_scene(
-            uid=next_player,
-            hand_no=hand_no,
-            turn=turn,
-            players=players,
-            levels=levels,
-            level_rank=level_rank,
-            hand=hands[next_player],
-            current_trick=current_trick,
-            remaining_counts=remaining_counts,
-            finish_order=finish_order,
-            played_cards=played_cards,
-            legal_candidates=legal,
-            tribute=tribute,
-        )
+    while not referee.finished:
+        scene = scene_for_turn(referee, hand_no)
+        next_player = scene["agentUid"]
+        legal = scene["legalCandidates"]
+        hand_cards = scene["hand"]
 
         allow_llm = use_llm and (llm_call_limit is None or llm_calls_used < llm_call_limit)
         if strict_llm and not allow_llm:
             raise RuntimeError("strict LLM mode cannot continue without an LLM call")
-        decision = guarded_decide(
-            agent=agents[next_player],
-            scene=scene,
-            legal_candidates=legal,
-            use_llm_for_turn=allow_llm,
-            strict_llm=strict_llm,
-        )
+        forced = skip_forced and not strict_llm and len(legal) == 1
+        if allow_llm and not forced:
+            decision = guarded_decide(
+                agent=agents[next_player], scene=scene, legal_candidates=legal,
+                use_llm_for_turn=True, strict_llm=strict_llm,
+            )
+        else:
+            if teams[next_player] == endgame_team:
+                scene["strategy"] = "endgame"
+            decision = agent_decide(scene, [p for p in legal if p["action"] != "pass"])
+            if forced:
+                decision["forced"] = True
         if allow_llm and decision.get("llmAttempted"):
             llm_calls_used += 1
 
         play = decision["Play"]
         action = str(play.get("action", "play")).lower()
         cards = list(play.get("cards") or [])
-        round_item = round_from_decision(turn, next_player, decision, len(hands[next_player]), scene)
-
-        if action == "play":
-            remove_cards(hands[next_player], cards)
-            finished_now = not hands[next_player] and next_player not in finish_order
-            if finished_now:
-                finish_order.append(next_player)
-            declared_type = round_item["declaredType"]
-            if finished_now:
-                current_trick = None
-            else:
-                current_trick = {
-                    "lastPlayer": next_player,
-                    "cards": cards,
-                    "kind": declared_type,
-                    "passes": [],
-                }
-        else:
-            if current_trick is None:
-                raise RuntimeError(f"leader {next_player} attempted to pass")
-            current_trick["passes"].append(next_player)
-            last_player = current_trick["lastPlayer"]
-            active = {uid for uid in ids if uid not in finish_order and hands[uid]}
-            required_passes = len([uid for uid in active if uid != last_player])
-            if last_player not in active:
-                required_passes = len(active)
-            if len(current_trick["passes"]) >= required_passes:
-                if last_player in active:
-                    current_trick = None
-                else:
-                    partner = partner_of(ids, teams, last_player)
-                    current_trick = None
-
+        round_item = round_from_decision(turn, next_player, decision, len(hand_cards), scene)
+        if record_inputs:
+            round_item["agentInput"] = scene
+        row = referee.apply(round_item)
+        if not row["accepted"]:
+            raise RuntimeError(f"referee rejected hand {hand_no} turn {turn}: {row['errors']}")
+        round_item["trickIndex"] = row["trickIndex"]
         rounds.append(round_item)
-        post_validation = validate_game(game)
-        if not post_validation["ok"]:
-            round_errors = [item for item in post_validation["rounds"] if item.get("errors")]
-            raise RuntimeError(
-                f"referee rejected turn {turn} in hand {hand_no}: "
-                f"errors={post_validation['errors']} roundErrors={round_errors[-3:]} "
-                f"previous={previous} decisionPlay={play} legalCount={len(legal)}"
-            )
         if logger:
             play_text = "PASS" if action == "pass" else f"{round_item.get('declaredType')} {','.join(cards)}"
             llm_text = "off"
@@ -605,7 +511,6 @@ def iter_four_agent_hand_events(
             "action": action,
             "cards": cards,
             "round": round_item,
-            "game": game,
             "legalCount": len(legal),
             "llmCallsUsed": llm_calls_used,
         }
@@ -614,22 +519,15 @@ def iter_four_agent_hand_events(
         if turn > 1000:
             raise RuntimeError(f"hand {hand_no} exceeded 1000 turns")
 
-    final_validation = validate_game(game)
-    result = final_validation["result"]
-    full_order = complete_finish_order(ids, final_validation["state"]["finishOrder"])
-    game["result"] = {
-        "winnerTeam": result.get("winnerTeam"),
-        "finishOrder": full_order,
-        "upgrade": result.get("upgrade"),
-    }
-    validation = validate_game(game)
+    result = verified_result(referee)
+    full_order = result["finishOrder"]
     if logger:
         logger(
             f"[hand {hand_no:03d}] finish winner={result.get('winnerTeam')} "
             f"order={','.join(full_order)} upgrade={result.get('upgrade')} "
             f"nextLevels={level_text(result.get('nextLevels') or {})} "
             f"passedA={result.get('rankResult', {}).get('passedA')} "
-            f"validationOk={validation['ok']}"
+            "validationOk=True"
         )
     hand = {
         "handNo": hand_no,
@@ -639,8 +537,8 @@ def iter_four_agent_hand_events(
         "tribute": tribute,
         "finishOrder": full_order,
         "result": result,
-        "validationOk": validation["ok"],
-        "validationErrors": validation["errors"],
+        "validationOk": True,
+        "validationErrors": [],
         "llmCallsUsed": llm_calls_used,
     }
     yield {
@@ -665,6 +563,9 @@ def simulate_four_agent_hand(
     agents: dict[str, GuandanAgent],
     use_llm: bool,
     strict_llm: bool = False,
+    record_inputs: bool = False,
+    skip_forced: bool = False,
+    endgame_team: str | None = None,
     llm_call_limit: int | None = None,
     llm_calls_used: int = 0,
     previous_finish_order: list[str] | None = None,
@@ -682,6 +583,9 @@ def simulate_four_agent_hand(
         agents=agents,
         use_llm=use_llm,
         strict_llm=strict_llm,
+        record_inputs=record_inputs,
+        skip_forced=skip_forced,
+        endgame_team=endgame_team,
         llm_call_limit=llm_call_limit,
         llm_calls_used=llm_calls_used,
         previous_finish_order=previous_finish_order,
@@ -705,6 +609,9 @@ def simulate_four_agent_match(
     model_override: str | None = DEFAULT_FLASH_MODEL,
     use_llm: bool = True,
     strict_llm: bool = False,
+    record_inputs: bool = False,
+    skip_forced: bool = False,
+    endgame_team: str | None = None,
     llm_call_limit: int | None = None,
     players: list[dict[str, Any]] | None = None,
     key_names: list[str] | None = None,
@@ -756,6 +663,9 @@ def simulate_four_agent_match(
             agents=agents,
             use_llm=use_llm,
             strict_llm=strict_llm,
+            record_inputs=record_inputs,
+            skip_forced=skip_forced,
+            endgame_team=endgame_team,
             llm_call_limit=llm_call_limit,
             llm_calls_used=llm_calls_used,
             previous_finish_order=previous_finish_order,
@@ -801,6 +711,9 @@ def simulate_four_agent_match(
         "model": model_override,
         "useLlm": use_llm,
         "strictLlm": strict_llm,
+        "recordInputs": record_inputs,
+        "skipForced": skip_forced and not strict_llm,
+        "endgameTeam": endgame_team,
         "llmCallLimit": llm_call_limit,
         "llmCallsUsed": llm_calls_used,
         "handsPlayed": len(hand_summaries),
@@ -838,6 +751,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--llm-call-limit", type=int, help="cap LLM calls, then continue with rule engine")
     parser.add_argument("--strict-llm", action="store_true", help="require every decision to be a valid LLM decision; never fall back")
     parser.add_argument("--no-llm", action="store_true", help="disable LLM calls and use rule agents only")
+    parser.add_argument("--record-inputs", action="store_true", help="include private per-turn inputs in logs")
+    parser.add_argument("--skip-forced", action="store_true", help="skip single-option model calls outside strict mode")
     parser.add_argument("--quiet", action="store_true", help="disable progress logs on stderr")
     parser.add_argument("--summary-only", action="store_true", help="print compact match summary")
     args = parser.parse_args(argv)
@@ -856,6 +771,8 @@ def main(argv: list[str] | None = None) -> int:
         model_override=model,
         use_llm=not args.no_llm,
         strict_llm=args.strict_llm,
+        record_inputs=args.record_inputs,
+        skip_forced=args.skip_forced,
         llm_call_limit=args.llm_call_limit,
         key_names=parse_key_names(args.key_names),
         logger=None if args.quiet else stderr_logger,
