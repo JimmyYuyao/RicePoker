@@ -29,11 +29,13 @@ python -m venv .venv
 
 ![人机掼蛋实机画面](docs/human-play.png)
 
+北位熊猫是搭档，东位狐狸和西位老虎是对手，回放中南位由龙代表。当前行动席有金色标记。开局中央展示本副红桃配牌，手中的级牌带「级」字。点右上角「动效」可关闭或恢复出牌过渡。
+
 | 操作 | 方法 |
 |---|---|
 | 选牌 | 左键点选或拖选。两副牌中相同的牌可分别选择 |
 | 取消选择 | 再点一次、右键、按 Esc 或点击「重选」 |
-| 提示 | 由本地规则 AI 预选手牌或建议过牌。仍需手动确认 |
+| 提示 | 点击「提示」或按 H，由本地规则 AI 预选手牌或建议过牌。仍需手动确认 |
 | 出牌 | 点击「出牌」或按回车键。可声明多种牌型时先选择牌型 |
 | 过牌 | 跟牌时点击「过牌」或按空格键，领出时不可过牌 |
 | 赛后 | 「查看回放」打开本副牌谱。「下一副」继承等级及名次，自动处理贡还牌，过 A 后可以再开一场 |
@@ -51,7 +53,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -B -m rice_poker.guandan_replay_agent tests/fixtures/guandan/classic.json --focus u001 --output out/v2/classic-u001.html
 ```
 
-用浏览器打开 `out/v2/classic-u001.html`。如需逐手回放，用 `.\.venv\Scripts\python.exe -B -m rice_poker.guandan_visualizer tests/fixtures/guandan/classic.json` 打开牌桌，按左右方向键切换步骤。回放窗口也可点「人机对局」开始新游戏。
+用浏览器打开 `out/v2/classic-u001.html`。如需逐手回放，用 `.\.venv\Scripts\python.exe -B -m rice_poker.guandan_visualizer tests/fixtures/guandan/classic.json` 打开牌桌，按左右方向键逐手查看，按空格连续播放或暂停。拖动进度条会暂停并定位到选中的手数。回放窗口也可点「人机对局」开始新游戏。
+
+![Qt 回放、记牌器与时间轴](docs/qt-replay.png)
 
 ## 开发与说明同步
 
@@ -811,13 +815,12 @@ python -m rice_poker.guandan_visualizer out/guandan_tribute_log_check/match_summ
 python -m rice_poker.guandan_visualizer tests/fixtures/guandan/classic.json
 ```
 
-界面布局：
-- 四个 agent 的手牌按上下左右贴着牌桌四边，使用 `assets/poker_cards` 里的牌面图叠放渲染；除最上层牌外，其余牌只露出数字和花色，手牌按从小到大排序，27 张手牌不需要拖动滚动条查看。
-- 中间显示当前步骤对应的一手出牌或 PASS。
-- 左上角是记牌器：按点数聚合，不分花色，大小王单独列出，当前级牌高亮。
-- 右上角显示当前级牌、A/B 队级别和贡牌摘要。
-- 历史牌局可以用 `前一步` / `下一步` 按钮逐手回放，也支持键盘左右方向键。
-- 打开 `match_summary.json` 时，下方下拉框可以在多局之间切换。
+### 回放操作
+
+- 四个座位的手牌沿牌桌四边排列。中央显示当前轮次、手号和最近的动作，金色头像圈表示当前手的行动者。
+- 右侧记牌器按点数显示未出牌张数。级牌以金色标记，红桃级牌单独列出，已经计入级牌总数。顶部显示双方等级，底栏显示进贡或抗贡信息。
+- 按左右方向键或「前一步」「下一步」逐手查看，拖动进度条可直接跳转。按空格或「播放」自动前进，到最后一手自动停止。此时再次播放从开局开始。
+- 打开多副牌谱后，在进度条左侧选择牌局。切换后暂停，回到所选牌局的开头。实时模式自动跟随最新动作，结束后可手动回放。
 - 下方 `复盘视角` 可以选择任一玩家，`当前牌局复盘` 会立刻按当前选中的单局生成该视角 HTML 复盘报告；报告默认调用 `.env`/`.ENV` 里的 DeepSeek pro，失败时自动降级为规则复盘。
 - `赛后复盘` 用于实时对局或已结束单局：已结束时立即生成赛后报告；实时局未结束时会先登记当前视角，等该局结束后自动生成并打开报告。
 - 可视化界面生成的复盘报告默认写入 `out/visualizer_reviews/`，文件名包含牌局、复盘模式和视角。

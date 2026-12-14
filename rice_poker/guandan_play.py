@@ -13,38 +13,30 @@ from .guandan_human import HUMAN, NAMES, HumanMatch
 from .guandan_plays import sorted_cards as hand_order
 from .guandan_referee import TYPE_NAMES, GuandanRuleError
 from .guandan_visualizer import (
-    CardImageCache, build_main_window_class, format_card, import_qt, role_asset_paths, role_pixmap,
+    CardImageCache, build_main_window_class, format_card, import_qt,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT / "out" / "human"
-GOLD = "#f1cc82"
-IVORY = "#fff5db"
-MUTED = "#b5d5c6"
-STYLE = """
-QMainWindow, QWidget#main { background: #092c29; }
-QFrame#top { background: #0b2b29; border-bottom: 1px solid #34574b; }
-QLabel { background: transparent; color: #eff5e7; font: 15px 'Microsoft YaHei'; }
-QLabel#brand { font: bold 24px Georgia; color: #f3d397; }
-QLabel#title { font-size: 15px; color: #b0c9c0; }
-QLabel#score { font-weight: bold; font-size: 16px; }
-QLabel#level { color: #ffdb91; font-weight: bold; font-size: 17px; }
-QPushButton, QComboBox {
-    font: bold 15px 'Microsoft YaHei'; color: #f1f3de; background: #17433d;
-    border-radius: 8px; border: 1px solid #407063; padding: 7px 18px;
-}
-QComboBox { padding: 7px 10px; min-width: 116px; }
-QComboBox QAbstractItemView { color: #143934; background: white; selection-background-color: #24695b; }
-QPushButton:hover, QComboBox:hover { background: #215b50; border-color: #94bd9e; }
-QPushButton:pressed { background: #11352f; }
-QPushButton#primary { color: #162f29; background: #f4cc81; border-color: #ffdd9c; }
-QPushButton#primary:hover { background: #ffe5a7; }
-QPushButton:disabled, QPushButton#primary:disabled {
-    background: #123932; border-color: #245045; color: #799c90;
-}
-QLabel#message { font-size: 14px; color: #c7e0d2; }
-QLabel#notice { font-size: 13px; color: #f1cc82; }
-"""
+PLACES = ("上游", "二游", "三游", "下游")
+
+
+def result_text(result):
+    final = result.get("matchWinnerTeam")
+    winner = final or result["winnerTeam"]
+    title = ("我方" if winner == "A" else "对方") + ("过 A 获胜" if final else "赢得本副")
+    order = result["finishOrder"]
+    if result["upgrade"] == 3:
+        placement = f"双上    {NAMES[order[0]]}  ·  {NAMES[order[1]]}"
+    else:
+        placement = "    ".join(f"{rank} {NAMES[uid]}" for rank, uid in zip(PLACES, order))
+    if not final:
+        levels = result["nextLevels"]
+        if (result.get("rankResult") or {}).get("fromLevel") == levels[winner]:
+            placement += f"     仍打 {levels[winner]}"
+        else:
+            placement += f"     升至 {levels[winner]}"
+    return title, placement
 
 
 def public_card(code):
@@ -55,35 +47,27 @@ def public_card(code):
 
 
 def build_human_window_class(qt):
+    from .guandan_ui import (
+        GOLD, IVORY, MUTED, STYLE, Combo, TableArt, bar, box, brand, button, label, size_window, sprig, text,
+    )
     if qt["QWidget"].__module__.startswith("PyQt5"):
-        from PyQt5.QtCore import QProcess, QRectF, Qt, QTimer
-        from PyQt5.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QRadialGradient
+        from PyQt5.QtCore import QEasingCurve, QProcess, QRectF, Qt, QTimer, QVariantAnimation
+        from PyQt5.QtGui import QPainter
     else:
-        from PySide6.QtCore import QProcess, QRectF, Qt, QTimer
-        from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QRadialGradient
-
-    def font(size, bold=False, family="Microsoft YaHei"):
-        face = QFont(family)
-        face.setPixelSize(size)
-        face.setBold(bold)
-        return face
-
-    def box(p, rect, color, radius=8, outline=None, weight=1):
-        p.setPen(QPen(QColor(outline), weight) if outline else Qt.NoPen)
-        p.setBrush(QColor(color))
-        p.drawRoundedRect(rect, radius, radius)
-
-    def text(p, x, y, width, height, value, color=IVORY, size=15, bold=False):
-        p.setPen(QColor(color))
-        p.setFont(font(size, bold))
-        p.drawText(QRectF(x - width / 2, y - height / 2, width, height), Qt.AlignCenter, value)
+        from PySide6.QtCore import QEasingCurve, QProcess, QRectF, Qt, QTimer, QVariantAnimation
+        from PySide6.QtGui import QPainter
 
     class Felt(qt["QWidget"]):
         def __init__(self, window):
             super().__init__(window)
             self.window = window
-            self.cache = CardImageCache(qt)
-            self.avatars = {uid: role_pixmap(qt, path, 116) for uid, path in zip(NAMES, role_asset_paths())}
+            self.art = TableArt(CardImageCache(qt))
+            self.motion = QVariantAnimation(self)
+            self.motion.setStartValue(0.)
+            self.motion.setEndValue(1.)
+            self.motion.setDuration(155)
+            self.motion.setEasingCurve(QEasingCurve.OutCubic)
+            self.motion.valueChanged.connect(lambda _: self.update())
             self.selected = set()
             self.hover = None
             self.drag = None
@@ -92,6 +76,9 @@ def build_human_window_class(qt):
             self.setMinimumSize(880, 470)
 
         def refresh(self):
+            self.motion.stop()
+            if self.window.motion_button.isChecked() and self.window.match.game["rounds"]:
+                self.motion.start()
             self.selected.clear()
             self.drag = self.hover = None
             match = self.window.match
@@ -115,7 +102,7 @@ def build_human_window_class(qt):
         def card_rects(self):
             width = min(110, max(76, int(self.height() * .149)))
             height = round(width * 696 / 492)
-            step = min(width * .56, (self.width() - 66 - width) / max(1, len(self.cards) - 1))
+            step = min(width + 4, (self.width() - 66 - width) / max(1, len(self.cards) - 1))
             start = (self.width() - width - step * (len(self.cards) - 1)) / 2
             return [QRectF(round(start + step * i),
                            self.height() - height - 8 - (21 if i in self.selected else 5 if i == self.hover else 0),
@@ -163,147 +150,128 @@ def build_human_window_class(qt):
             self.hover = None
             self.update()
 
-        def card(self, p, code, rect, selected=False):
-            pixmap = self.cache.pixmap(code, (int(rect.width()), int(rect.height())))
-            box(p, rect.translated(1, 3), "#40000906", 6)
-            if selected:
-                box(p, rect.adjusted(-2, -3, 2, 3), GOLD, 8)
-            if pixmap:
-                path = QPainterPath()
-                path.addRoundedRect(rect, 5, 5)
-                p.save()
-                p.setClipPath(path)
-                p.drawPixmap(rect.toRect(), pixmap)
-                p.restore()
-            else:
-                box(p, rect, "#fffdf5")
-                text(p, rect.x() + 16, rect.y() + 16, 34, 26, format_card(code), "#182e28", 12, True)
-
         def role(self, p, uid, x, y, horizontal=False):
-            match = self.window.match
-            state = match.state
-            active = uid == state["nextPlayer"]
-            label = NAMES[uid]
+            state = self.window.match.state
+            active = not self.window.match.result and uid == state["nextPlayer"]
             count = state["remainingCounts"][uid]
-            if uid in state["finishOrder"]:
-                status = ("上游", "二游", "三游")[state["finishOrder"].index(uid)]
-            else:
-                status = f"余 {count} 张"
-            accent = GOLD if active else "#8bb7a5"
-            ax = x - 47 if horizontal else x
-            ay = y if horizontal else y - 32
-            box(p, QRectF(ax - 30, ay - 30, 60, 60), "#153e35", 30, accent, 2 if active else 1)
-            if uid in self.avatars:
-                p.drawPixmap(round(ax - 26), round(ay - 26), 52, 52, self.avatars[uid])
-            tx = x + 26 if horizontal else x
-            ty = y - 13 if horizontal else y + 17
-            text(p, tx, ty, 120, 24, label, GOLD if active else IVORY, 16, True)
-            text(p, tx, ty + 24, 124, 22, status, GOLD if count <= 5 else MUTED, 14)
-            if active:
-                text(p, tx, ty + 47, 120, 22, "出牌中", GOLD, 12, True)
+            finish = (self.window.match.result or state)["finishOrder"]
+            status = (PLACES[finish.index(uid)] if uid in finish else f"余 {count} 张")
+            pos = {"u002": "right", "u003": "top", "u004": "left"}[uid]
+            ax, ay = (x - 42, y) if horizontal else (x, y - 28)
+            self.art.portrait(p, pos, ax, ay, 52 if horizontal else 64, active)
+            tx, ty = (x + 30, y - 10) if horizontal else (x, y + 25)
+            text(p, tx, ty, 116, 24, NAMES[uid], GOLD if active else IVORY, 16, True)
+            text(p, tx, ty + 23, 106, 22, status, GOLD if count <= 5 else MUTED, 14)
 
         def play_group(self, p, x, y, row, width, cw):
             cards = row["cards"]
             if not cards:
-                box(p, QRectF(x - 37, y - 17, 74, 34), "#59304f44", 17, "#657f68")
-                text(p, x, y, 74, 34, "过牌", MUTED, 15, True)
+                box(p, QRectF(x-36, y-16, 72, 32), "#4a0b2924", 16, "#608f8270")
+                text(p, x, y, 72, 32, "过牌", MUTED, 14, True)
                 return
             ch = round(cw * 696 / 492)
-            step = min(cw * .62, (width - cw) / max(1, len(cards) - 1))
+            step = min(cw * .55, (width - cw) / max(1, len(cards) - 1))
             start = x - (cw + step * (len(cards) - 1)) / 2
             for i, code in enumerate(cards):
-                self.card(p, code, QRectF(round(start + step * i), round(y - ch / 2), cw, ch))
-            text(p, x, y + ch / 2 + 13, 155, 23, TYPE_NAMES[row["declaredType"]], MUTED, 13)
+                self.art.card(p, code, QRectF(round(start + step * i), round(y - ch / 2), cw, ch))
+            text(p, x, y + ch / 2 + 13, 155, 22, TYPE_NAMES[row["declaredType"]], IVORY, 13)
+
+        def result_panel(self, p, match, cx, mid):
+            result = match.result
+            title, placement = result_text(result)
+            rect = QRectF(cx-252, mid-94, 504, 188)
+            box(p, rect, "#ed0c322e", 20, "#877c66")
+            sprig(p, cx-177, mid-35, 1.36, GOLD, -24)
+            sprig(p, cx+177, mid-35, 1.36, GOLD, 24)
+            text(p, cx, mid-46, 348, 42, title, GOLD, 28, True)
+            text(p, cx, mid-3, 488, 28, placement, IVORY, 16, True)
+            levels = result["nextLevels"]
+            text(p, cx, mid+30, 440, 24, f"我方  {levels['A']}      /      对方  {levels['B']}", MUTED)
+            last = match.game["rounds"][-1]
+            cards = "  ".join(public_card(c) for c in last["cards"])
+            text(p, cx, mid+64, 492, 22, f"最后一手    {NAMES[last['player']]}    {cards}", MUTED, 13)
 
         def paintEvent(self, event):
             p = QPainter(self)
             p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
             w, h = self.width(), self.height()
             match = self.window.match
-            table_h = h - round(min(110, max(76, int(h * .149))) * 696 / 492) - 45
-            mid = table_h * .52
-            gradient = QRadialGradient(w / 2, mid, w * .64)
-            gradient.setColorAt(0, QColor("#1c6754"))
-            gradient.setColorAt(.76, QColor("#0d493e"))
-            gradient.setColorAt(1, QColor("#0a322f"))
-            p.fillRect(self.rect(), QBrush(gradient))
-            p.setBrush(Qt.NoBrush)
-            for inset, color in [(18, "#527b61"), (23, "#326653")]:
-                p.setPen(QPen(QColor(color), 1))
-                p.drawRoundedRect(QRectF(inset, inset - 5, w - inset * 2, table_h - 2 * inset + 16), 122, 122)
-
+            hand_height = round(min(110, max(76, int(h * .149))) * 696 / 492)
+            table_h = h - hand_height - 24
+            cx, mid = w / 2, table_h * .52
+            self.art.cloth(p, QRectF(0, 0, w, h), 14)
+            state = match.state
             turn = len(match.game["rounds"])
-            trick = match.state["trickIndex"] + int(not match.result and not match.state["currentTrick"])
-            text(p, 166, 48, 210, 26, f"第 {trick} 轮   ·   已出 {turn} 手", MUTED, 14)
-            text(p, w - 166, 48, 210, 26, f'逢人配   ·   红桃 {match.game["levelRank"]}', GOLD, 14)
-            self.role(p, "u003", w / 2, 52, True)
-            self.role(p, "u004", 92, mid)
-            self.role(p, "u002", w - 92, mid)
-            cx = w / 2
+            trick = state["trickIndex"] + int(not match.result and not state["currentTrick"])
+            text(p, 132, 49, 210, 24, f"第 {trick} 轮    /    第 {turn} 手", MUTED, 14)
+            text(p, w-132, 49, 210, 24, f'逢人配    红桃 {match.game["levelRank"]}', GOLD, 14, True)
+            self.role(p, "u003", cx, 54, True)
+            self.role(p, "u004", 90, mid)
+            self.role(p, "u002", w - 90, mid)
             if match.result:
-                result = match.result
-                won = result["winnerTeam"] == "A"
-                title = "我方获胜" if won else "对方获胜"
-                if result.get("matchWinnerTeam"):
-                    title += " · 已过 A"
-                text(p, cx, mid - 44, 540, 48, title, GOLD, 30, True)
-                order = result["finishOrder"]
-                placement = "     ".join(f"{rank}  {NAMES[uid]}" for rank, uid in
-                                          zip(("上游", "二游", "三游", "下游"), order))
-                if result["upgrade"] == 3:
-                    placement = f"双上    {NAMES[order[0]]}  ·  {NAMES[order[1]]}      升 3 级"
-                text(p, cx, mid + 1, 610, 30, placement, IVORY, 16, True)
-                levels = result["nextLevels"]
-                last = match.game["rounds"][-1]
-                last_cards = "  ".join(public_card(c) for c in last["cards"])
-                text(p, cx, mid + 76, 600, 26, f'最后一手    {NAMES[last["player"]]}    {last_cards}', MUTED, 13)
-                text(p, cx, mid + 36, 550, 30, f"我方  {levels['A']}      /      对方  {levels['B']}", MUTED)
+                self.result_panel(p, match, cx, mid + 10)
             else:
-                state = match.state
-                latest = {}
-                if state["currentTrick"]:
-                    for row in reversed(match.game["rounds"]):
-                        if row["trickIndex"] != state["trickIndex"]:
-                            break
-                        latest.setdefault(row["player"], row)
-                cw = max(38, min(62, int((table_h - 95) / 5.5)))
-                top_y = 99 + cw * .64
-                bottom_y = table_h - 30 - cw * .71
-                centers = {"u003": (cx, top_y), HUMAN: (cx, bottom_y),
-                           "u004": (w * .265, mid), "u002": (w * .735, mid)}
-                for uid, row in latest.items():
-                    x, y = centers[uid]
-                    self.play_group(p, x, y, row, int(w * .22), cw)
-                turn = state["nextPlayer"]
-                previous = state["currentTrick"]
-                if match.human_turn:
-                    title = "轮到你跟牌" if previous else "由你领出"
+                self.draw_turn(p, match, w, table_h)
+            rects = self.card_rects()
+            for i, rect in enumerate(rects):
+                step = rects[i+1].left() - rect.left() if i+1 < len(rects) else rect.width()
+                if step < rect.width() * .81:
+                    self.art.index(p, self.cards[i], rect, step, i in self.selected, match.game["levelRank"])
                 else:
-                    title = NAMES[turn] + "思考中…"
-                if previous:
-                    target = previous["analysis"]
-                    detail = f'{NAMES[previous["lastPlayer"]]}  ·  {target["name"]}  {target["primaryRank"]}'
-                else:
-                    detail = "上一轮其余玩家都过牌" if match.game["rounds"] else "首轮自由出牌"
-                # Keep the decision summary between the two horizontal play groups.
-                sy = (top_y + bottom_y) / 2 + 7
-                text(p, cx, sy - 12, 248, 36, title, GOLD if match.human_turn else IVORY, 21, True)
-                text(p, cx, sy + 16, 246, 24, detail, MUTED, 14)
-                if not latest:
-                    text(p, cx, sy - 58, 260, 22, "R I C E   ◆   P O K E R", "#8eb79e", 13, True)
-                    if not match.game["rounds"]:
-                        text(p, cx, sy + 64, 560, 25, self.window.tribute_note(), MUTED, 13)
-            for i, rect in enumerate(self.card_rects()):
-                self.card(p, self.cards[i], rect, i in self.selected)
+                    self.art.card(p, self.cards[i], rect, i in self.selected)
+                    if self.cards[i][:-1] == match.game["levelRank"]:
+                        self.art.level_mark(p, rect.left() + 14, rect.bottom() + 4)
             if not self.cards:
                 text(p, cx, (h + table_h) / 2, 460, 34, "手牌已出完", MUTED, 18)
             p.end()
+
+        def draw_turn(self, p, match, w, height):
+            state = match.state
+            previous = state["currentTrick"]
+            latest = {}
+            if previous:
+                for row in reversed(match.game["rounds"]):
+                    if row["trickIndex"] != state["trickIndex"]:
+                        break
+                    latest.setdefault(row["player"], row)
+            cw = max(36, min(68, int((height-89) / 5.7)))
+            y1, y2 = 94 + cw*.71, height - 27 - cw*.71
+            cx, cy = w / 2, (y1 + y2) / 2 + 8
+            centers = {"u003": (cx, y1), HUMAN: (cx, y2),
+                       "u004": (w*.273, cy), "u002": (w*.727, cy)}
+            for uid, row in latest.items():
+                x, y = centers[uid]
+                p.save()
+                if row is match.game["rounds"][-1] and self.motion.state() == QVariantAnimation.Running:
+                    remaining = 1 - self.motion.currentValue()
+                    p.translate((x-cx) * .085 * remaining, (y-cy) * .14 * remaining)
+                    p.setOpacity(1 - .65 * remaining)
+                self.play_group(p, x, y, row, int(w*.214), cw)
+                p.restore()
+            if match.human_turn:
+                title = "轮到你跟牌" if previous else "由你领出"
+            else:
+                title = NAMES[state["nextPlayer"]] + "思考中…"
+            if previous:
+                target = previous["analysis"]
+                detail = f'{NAMES[previous["lastPlayer"]]}  ·  {target["name"]}  {target["primaryRank"]}'
+            else:
+                detail = "上一轮其余玩家都过牌" if match.game["rounds"] else "首轮自由出牌"
+                cy = height * .56
+                if not match.game["rounds"]:
+                    self.art.wild_card(p, cx, height * .45 - 30, match.game["levelRank"])
+                    cy = height * .59 + 4
+                sprig(p, cx-111, cy-3, 1.13, GOLD, -24)
+                sprig(p, cx+111, cy-3, 1.13, GOLD, 24)
+                text(p, cx, cy+62, 620, 24, self.window.tribute_note(), MUTED, 14)
+            text(p, cx, cy-12, 216, 36, title, GOLD if match.human_turn else IVORY, 22 if latest else 28, True)
+            text(p, cx, cy+18, 216, 24, detail, MUTED, 14)
 
     class HumanWindow(qt["QMainWindow"]):
         def __init__(self, *, seed=None, output=DEFAULT_OUTPUT, engine="scorenet", delay_ms=650):
             super().__init__()
             self.setWindowTitle("RicePoker   ·   人机掼蛋")
-            self.resize(1190, 800)
+            size_window(self, 1190, 800)
             self.delay_ms = delay_ms
             self.output = Path(output)
             self.process = None
@@ -325,61 +293,40 @@ def build_human_window_class(qt):
             layout = qt["QVBoxLayout"](main)
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(0)
-            top = qt["QFrame"]()
-            top.setObjectName("top")
-            bar = qt["QHBoxLayout"](top)
-            bar.setContentsMargins(24, 13, 24, 13)
-            bar.setSpacing(16)
-            layout.addWidget(top)
-
-            def label(row, name, value=""):
-                widget = qt["QLabel"](value)
-                widget.setObjectName(name)
-                row.addWidget(widget)
-                return widget
-
-            def button(row, title, slot, primary=False):
-                widget = qt["QPushButton"](title)
-                if primary:
-                    widget.setObjectName("primary")
-                widget.clicked.connect(slot)
-                widget.setCursor(Qt.PointingHandCursor)
-                widget.setFocusPolicy(Qt.NoFocus)
-                row.addWidget(widget)
-                return widget
-
-            label(bar, "brand", "RicePoker")
-            label(bar, "title", "人机掼蛋")
-            bar.addStretch()
-            self.score = label(bar, "score")
-            self.level = label(bar, "level")
-            bar.addStretch()
-            self.engine = qt["QComboBox"]()
+            header = bar(layout, "header")
+            brand(self, header, "人机掼蛋")
+            header.addStretch()
+            self.score = label(header, "score")
+            self.level = label(header, "level")
+            header.addStretch()
+            self.engine = Combo("AI 引擎")
             self.engine.addItem("ScoreNet AI", "scorenet")
             self.engine.addItem("规则 AI", "rule")
             self.engine.setCurrentIndex(1 if engine == "rule" else 0)
+            self.engine.setMinimumWidth(142)
             self.engine.setToolTip("三名 AI 共用本地策略，不访问网络")
-            self.engine.setFocusPolicy(Qt.NoFocus)
-            bar.addWidget(self.engine)
-            self.restart = button(bar, "新开一场", self.restart_match)
+            header.addWidget(self.engine)
+            self.motion_button = button(header, "动效", self.toggle_motion, tip="开关出牌过渡动画")
+            self.motion_button.setCheckable(True)
+            self.motion_button.setChecked(True)
+            self.motion_button.setAccessibleName("出牌动效")
+            self.restart = button(header, "新开一场", self.restart_match)
             self.felt = Felt(self)
             layout.addWidget(self.felt, 1)
-            lower = qt["QWidget"]()
-            controls = qt["QHBoxLayout"](lower)
-            controls.setContentsMargins(24, 14, 24, 16)
-            controls.setSpacing(12)
-            layout.addWidget(lower)
+            controls = bar(layout)
             self.count = label(controls, "score")
             self.message = label(controls, "message")
             controls.addStretch()
-            self.kind = qt["QComboBox"]()
-            self.kind.setFocusPolicy(Qt.NoFocus)
+            self.kind = Combo("声明牌型")
+            self.kind.setMinimumWidth(128)
             controls.addWidget(self.kind)
             self.hint_button = button(controls, "提示", self.hint)
             self.clear_button = button(controls, "重选", lambda: self.felt.select_cards([]))
             self.pass_button = button(controls, "过牌", self.pass_turn)
             self.play_button = button(controls, "出  牌", self.play, True)
             self.play_button.setMinimumWidth(112)
+            self.hint_button.setToolTip("按 H 获取建议，仍需确认")
+            self.clear_button.setToolTip("按 Esc 清空选择")
             self.pass_button.setToolTip("空格键过牌")
             self.play_button.setToolTip("回车键出牌")
             self.review = button(controls, "查看回放", self.replay)
@@ -388,8 +335,15 @@ def build_human_window_class(qt):
             self.notice.setAlignment(Qt.AlignCenter)
             self.notice.setMinimumHeight(25)
             self.notice.hide()
+            self.setFocusPolicy(Qt.StrongFocus)
+            self.setFocus()
             self.engine.currentIndexChanged.connect(self._engine_changed)
             self._new(seed)
+
+        def toggle_motion(self, enabled):
+            if not enabled:
+                self.felt.motion.stop()
+                self.felt.update()
 
         def _new(self, seed=None):
             self.timer.stop()
@@ -446,7 +400,7 @@ def build_human_window_class(qt):
             self.saved = None
             self.message.setToolTip("")
             self.felt.refresh()
-            self.score.setText(f'第 {match.hand_no:02} 副     ·     我方 {game["levels"]["A"]}     对方 {game["levels"]["B"]}')
+            self.score.setText(f'第 {match.hand_no:02} 副    ·    我方 {game["levels"]["A"]}    对方 {game["levels"]["B"]}')
             self.level.setText(f'打 {game["levelRank"]}')
             self.count.setText(f"手牌  {len(self.felt.cards)}")
             self.kind.hide()
@@ -489,7 +443,7 @@ def build_human_window_class(qt):
             self.play_button.setEnabled(bool(kinds))
             if not cards:
                 unable = len(self.match.scene["legalCandidates"]) == 1 and self.match.may_pass
-                msg = "没有可压的牌，请过牌" if unable else "点击或拖选手牌，右键取消"
+                msg = "没有可压的牌，请过牌" if unable else "点击或拖选手牌，按 H 提示"
             elif not kinds:
                 msg = "无法压过上家或牌型不符" if self.match.may_pass else "所选牌无法组成合法牌型"
             elif len(kinds) > 1:
@@ -519,6 +473,9 @@ def build_human_window_class(qt):
 
         def keyPressEvent(self, event):
             if self.match.human_turn and not event.isAutoRepeat():
+                if event.key() == Qt.Key_H:
+                    self.hint()
+                    return
                 if event.key() in (Qt.Key_Return, Qt.Key_Enter):
                     self.play()
                     return

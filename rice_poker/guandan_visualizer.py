@@ -45,11 +45,7 @@ DEFAULT_CARD_ASSET_DIR = PROJECT_ROOT / "assets" / "poker_cards"
 DEFAULT_ROLE_ASSET_DIR = PROJECT_ROOT / "assets" / "roles"
 DEFAULT_VISUALIZER_REPLAY_DIR = PROJECT_ROOT / "out" / "visualizer_reviews"
 CARD_SIZE = (82, 116)
-SIDE_CARD_SIZE = CARD_SIZE
-CENTER_CARD_SIZE = (78, 110)
 ROLE_SIZE = 86
-ROLE_LABEL_SIZE = (150, 24)
-BUBBLE_SIZE = (190, 58)
 
 
 @dataclass(frozen=True)
@@ -586,6 +582,9 @@ class CardImageCache:
         if rotation:
             transform = self.qt["QTransform"]().rotate(rotation)
             scaled = scaled.transformed(transform, self.qt["Qt"].SmoothTransformation)
+        if len(self._cache) >= 320:
+            # Dynamic window sizes should not keep every intermediate resolution.
+            self._cache.pop(next(iter(self._cache)))
         self._cache[key] = scaled
         return scaled
 
@@ -593,75 +592,17 @@ class CardImageCache:
 def import_qt():
     try:
         from PyQt5.QtCore import Qt, QTimer
-        from PyQt5.QtGui import QFont, QPixmap, QTransform
+        from PyQt5.QtGui import QPixmap, QTransform
         from PyQt5.QtWidgets import (
-            QApplication,
-            QComboBox,
-            QFileDialog,
-            QFrame,
-            QGridLayout,
-            QGroupBox,
-            QHBoxLayout,
-            QLabel,
-            QMainWindow,
-            QMessageBox,
-            QPushButton,
-            QScrollArea,
-            QSizePolicy,
-            QTableWidget,
-            QTableWidgetItem,
-            QVBoxLayout,
-            QWidget,
+            QApplication, QFileDialog, QLabel, QMainWindow, QMessageBox, QSizePolicy, QVBoxLayout, QWidget,
         )
-
-        return {
-            "Qt": Qt,
-            "QTimer": QTimer,
-            "QFont": QFont,
-            "QPixmap": QPixmap,
-            "QTransform": QTransform,
-            "QApplication": QApplication,
-            "QComboBox": QComboBox,
-            "QFileDialog": QFileDialog,
-            "QFrame": QFrame,
-            "QGridLayout": QGridLayout,
-            "QGroupBox": QGroupBox,
-            "QHBoxLayout": QHBoxLayout,
-            "QLabel": QLabel,
-            "QMainWindow": QMainWindow,
-            "QMessageBox": QMessageBox,
-            "QPushButton": QPushButton,
-            "QScrollArea": QScrollArea,
-            "QSizePolicy": QSizePolicy,
-            "QTableWidget": QTableWidget,
-            "QTableWidgetItem": QTableWidgetItem,
-            "QVBoxLayout": QVBoxLayout,
-            "QWidget": QWidget,
-        }
     except ImportError:
         from PySide6.QtCore import Qt, QTimer
-        from PySide6.QtGui import QFont, QPixmap, QTransform
+        from PySide6.QtGui import QPixmap, QTransform
         from PySide6.QtWidgets import (
-            QApplication,
-            QComboBox,
-            QFileDialog,
-            QFrame,
-            QGridLayout,
-            QGroupBox,
-            QHBoxLayout,
-            QLabel,
-            QMainWindow,
-            QMessageBox,
-            QPushButton,
-            QScrollArea,
-            QSizePolicy,
-            QTableWidget,
-            QTableWidgetItem,
-            QVBoxLayout,
-            QWidget,
+            QApplication, QFileDialog, QLabel, QMainWindow, QMessageBox, QSizePolicy, QVBoxLayout, QWidget,
         )
-
-        return locals()
+    return locals()
 
 
 def card_style(card: str, level_rank: str, *, image: bool = False) -> str:
@@ -708,250 +649,148 @@ def make_card_label(
     return label
 
 
-class CardStackCanvas:
-    def __init__(
-        self,
-        qt: dict[str, Any],
-        cache: CardImageCache,
-        card_size: tuple[int, int],
-        *,
-        orientation: str = "horizontal",
-        overlap: int = 28,
-        rotation_degrees: int = 0,
-        reverse_order: bool = False,
-    ):
-        self.qt = qt
-        self.cache = cache
-        self.card_size = card_size
-        self.orientation = orientation
-        self.overlap = overlap
-        self.rotation_degrees = rotation_degrees % 360
-        self.reverse_order = reverse_order
-        self.widget = qt["QWidget"]()
-        self.widget.setStyleSheet("background: transparent;")
-        self.card_widgets: list[Any] = []
-
-    def clear(self) -> None:
-        for widget in self.card_widgets:
-            widget.setParent(None)
-            widget.deleteLater()
-        self.card_widgets = []
-
-    def set_cards(self, cards: list[str], level_rank: str) -> None:
-        self.clear()
-        width, height = self.card_size
-        display_width, display_height = (height, width) if self.rotation_degrees % 180 else (width, height)
-        label_width = display_width
-        label_height = display_height
-        margin = 0
-        if not cards:
-            self.widget.setMinimumSize(label_width + margin * 2, label_height + margin * 2)
-            self.widget.setMaximumSize(label_width + margin * 2, label_height + margin * 2)
-            return
-
-        rendered_cards = list(reversed(cards)) if self.reverse_order else cards
-        for index, card in enumerate(rendered_cards):
-            label = make_card_label(
-                self.qt,
-                card,
-                level_rank,
-                self.cache,
-                self.card_size,
-                self.rotation_degrees,
-            )
-            label.setParent(self.widget)
-            if self.orientation == "vertical":
-                x = margin
-                y = margin + index * self.overlap
-            else:
-                x = margin + index * self.overlap
-                y = margin
-            label.move(x, y)
-            label.show()
-            label.raise_()
-            self.card_widgets.append(label)
-
-        if self.orientation == "vertical":
-            total_width = label_width + margin * 2
-            total_height = margin * 2 + self.overlap * (len(cards) - 1) + label_height
-        else:
-            total_width = margin * 2 + self.overlap * (len(cards) - 1) + label_width
-            total_height = label_height + margin * 2
-        self.widget.setMinimumSize(total_width, total_height)
-        self.widget.setMaximumSize(total_width, total_height)
-        self.widget.resize(total_width, total_height)
-
-
-class HandPanel:
-    def __init__(
-        self,
-        qt: dict[str, Any],
-        title: str,
-        cache: CardImageCache,
-        card_size: tuple[int, int] = CARD_SIZE,
-        *,
-        orientation: str = "horizontal",
-        overlap: int = 28,
-        alignment: Any | None = None,
-        rotation_degrees: int = 0,
-        reverse_order: bool = False,
-    ):
-        self.qt = qt
-        self.group = qt["QGroupBox"](title)
-        self.group.setStyleSheet(
-            "QGroupBox { border: 0; border-radius: 8px; margin-top: 8px; font-weight: 700; }"
-            "QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }"
-        )
-        outer = qt["QVBoxLayout"]()
-        outer.setContentsMargins(4, 14, 4, 4)
-        self.group.setLayout(outer)
-        self.stack = CardStackCanvas(
-            qt,
-            cache,
-            card_size,
-            orientation=orientation,
-            overlap=overlap,
-            rotation_degrees=rotation_degrees,
-            reverse_order=reverse_order,
-        )
-        outer.addWidget(self.stack.widget, 0, alignment or qt["Qt"].AlignCenter)
-
-    def set_title(self, title: str) -> None:
-        self.group.setTitle(title)
-
-    def set_cards(self, cards: list[str], level_rank: str) -> None:
-        self.stack.set_cards(cards, level_rank)
-
-
 def build_main_window_class(qt: dict[str, Any]):
+    from .guandan_ui import (
+        CONTROL, DIM, GOLD, HEART, IVORY, LINE, MUTED, PANEL, STYLE, Combo, QColor,
+        QPainter, QRectF, QSlider, TableArt, bar, box, brand, button, label, size_window, sprig, text,
+    )
     Qt = qt["Qt"]
 
-    class SquareTableHost(qt["QWidget"]):
-        def __init__(self, table_widget):
+    class ReplayTable(qt["QWidget"]):
+        """Fit all four hands to a single canvas without shrinking the controls."""
+        def __init__(self, cache):
             super().__init__()
-            self.table_widget = table_widget
-            self.table_widget.setParent(self)
-            self.setStyleSheet("background: transparent;")
-            self.setSizePolicy(qt["QSizePolicy"].Expanding, qt["QSizePolicy"].Expanding)
-            self.setMinimumSize(420, 420)
+            self.setMinimumSize(916, 448)
+            self.art = TableArt(cache)
+            self.snapshot = None
+            self.setAccessibleName("四家手牌与记牌器")
 
-        def resizeEvent(self, event) -> None:
-            side = min(self.width(), self.height())
-            x = (self.width() - side) // 2
-            y = (self.height() - side) // 2
-            self.table_widget.setGeometry(x, y, side, side)
-            super().resizeEvent(event)
+        def display(self, game, snapshot):
+            self.snapshot = snapshot
+            self.game = game
+            if snapshot:
+                self.positions = player_positions(game)
+                self.labels = player_labels(game)
+                self.rows = rank_recorder_counts(snapshot.played_cards, str(game.get("levelRank", "2")))
+                self.setAccessibleDescription("，".join(
+                    role_status_label(game, uid, len(cards)) for uid, cards in snapshot.hands.items()
+                ))
+            else:
+                self.setAccessibleDescription("打开 JSON 或开始人机对局")
+            self.update()
 
-    class RoleTableArea(qt["QWidget"]):
-        def __init__(self):
-            super().__init__()
-            self.setStyleSheet("background: transparent;")
-            self.role_widgets: dict[str, dict[str, Any]] = {}
-            for corner in ("top_left", "top_right", "bottom_left", "bottom_right"):
-                avatar = qt["QLabel"](self)
-                avatar.setAlignment(Qt.AlignCenter)
-                avatar.setFixedSize(ROLE_SIZE, ROLE_SIZE)
-                avatar.setStyleSheet("QLabel { background: transparent; border: none; padding: 0; }")
-                avatar.hide()
-                name_label = qt["QLabel"](self)
-                name_label.setAlignment(Qt.AlignCenter)
-                name_label.setFixedSize(ROLE_LABEL_SIZE[0], ROLE_LABEL_SIZE[1])
-                name_label.setFont(qt["QFont"]("Microsoft YaHei", 9, qt["QFont"].Bold))
-                name_label.setStyleSheet(
-                    "QLabel { background: rgba(255,255,255,220); color: #111827;"
-                    "border: 1px solid #94a3b8; border-radius: 6px;"
-                    "padding: 2px; font-family: 'Microsoft YaHei', 'SimHei'; }"
-                )
-                name_label.hide()
-                bubble = qt["QLabel"](self)
-                bubble.setWordWrap(True)
-                bubble.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-                bubble.setFixedSize(BUBBLE_SIZE[0], BUBBLE_SIZE[1])
-                bubble.setFont(qt["QFont"]("Microsoft YaHei", 10, qt["QFont"].Bold))
-                bubble.setStyleSheet(
-                    "QLabel { background: #ffffff; color: #111827; border: 2px solid #111827;"
-                    "border-radius: 12px; padding: 8px; font-family: 'Microsoft YaHei', 'SimHei';"
-                    "font-size: 14px; font-weight: 700; }"
-                )
-                bubble.hide()
-                self.role_widgets[corner] = {"avatar": avatar, "name": name_label, "bubble": bubble}
+        def paintEvent(self, event):
+            p = QPainter(self)
+            p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+            h = self.height()
+            side = min(224, max(172, self.width() // 6)) if self.snapshot else 0
+            w = self.width() - side
+            self.art.cloth(p, QRectF(0, 0, w, h), 10)
+            if self.snapshot:
+                self.draw_hands(p, w, h)
+                self.draw_recorder(p, w, side, h)
+            else:
+                sprig(p, w/2, h/2-52, 1.6, GOLD)
+                text(p, w/2, h/2+2, 440, 44, "牌局回放", IVORY, 28, True)
+                text(p, w/2, h/2+46, 600, 28, "打开单副或整场 JSON，或从人机对局开始", MUTED)
+            p.end()
 
-        def set_roles(self, corner_to_role: dict[str, dict[str, Any]]) -> None:
-            for corner, widgets in self.role_widgets.items():
-                avatar = widgets["avatar"]
-                name_label = widgets["name"]
-                role = corner_to_role.get(corner) or {}
-                path = role.get("path")
-                if not path or not path.exists():
-                    avatar.hide()
-                    name_label.hide()
+        def draw_hands(self, p, w, h):
+            snap = self.snapshot
+            current = snap.current_round or {}
+            cw = max(42, min(84, int(h * .112)))
+            ch = round(cw * 696 / 492)
+            # Each seat faces inward. The same corner stays exposed after rotation.
+            axes = {"top": (w/2, ch/2+16, 180), "bottom": (w/2, h-ch/2-16, 0),
+                    "left": (ch/2+16, h/2, 90), "right": (w-ch/2-16, h/2, -90)}
+            for uid, pos in self.positions.items():
+                cards = snap.hands.get(uid, [])
+                x, y, angle = axes[pos]
+                vertical = pos in ("left", "right")
+                available = h - 154 if vertical else w - 308
+                span = min(cw + 2, (available - cw) // max(1, len(cards) - 1))
+                span = max(1, span)
+                start = -(cw + span*(len(cards)-1)) / 2
+                p.save()
+                p.translate(round(x), round(y))
+                p.rotate(angle)
+                for i, code in enumerate(cards):
+                    rect = QRectF(round(start + i * span), -ch//2, cw, ch)
+                    if i + 1 < len(cards) and span < cw * .82:
+                        self.art.index(p, code, rect, span, False, None, compact=True)
+                    else:
+                        self.art.card(p, code, rect)
+                p.restore()
+                left = pos in ("top", "left")
+                ax = 46 if left else w - 46
+                ay = 46 if pos in ("top", "right") else h-46
+                active = current.get("player") == uid
+                self.art.portrait(p, pos, ax, ay, 42, active)
+                tx = ax + (64 if left else -64)
+                meta = player_meta(self.game, uid)
+                seat = seat_display(meta["seat"]) or {"top":"北", "left":"西", "right":"东", "bottom":"南"}[pos]
+                title = f"{seat}位  {meta['team']}队" if meta["team"] else f"{seat}位"
+                text(p, tx, ay-10, 84, 22, title, GOLD if active else IVORY, 14, True)
+                text(p, tx, ay+11, 84, 20, f"余 {len(cards)} 张", MUTED, 13)
+            self.draw_trick(p, w, h, ch)
+
+        def draw_trick(self, p, w, h, ch):
+            snap = self.snapshot
+            current = snap.current_round
+            last = {}
+            for row in snap.visible_trick_rounds:
+                last[row["player"]] = row
+            cw = min(65, int((h - 2*ch - 155) / 2.85))
+            height = round(cw * 696 / 492)
+            for uid, row in last.items():
+                pos = self.positions.get(uid)
+                if not pos:
                     continue
-                pixmap = role_pixmap(qt, path, ROLE_SIZE)
-                if pixmap.isNull():
-                    avatar.hide()
-                    name_label.hide()
+                y1 = ch + 30 + height/2
+                x, y = {"top": (w/2, y1), "bottom": (w/2, h-y1-19),
+                        "left": (w*.248, h/2-8), "right": (w*.752, h/2-8)}[pos]
+                cards = row.get("cards") or []
+                if not cards:
+                    text(p, x, y, 98, 28, "过牌", MUTED, 15, True)
                     continue
-                avatar.setPixmap(pixmap)
-                avatar.show()
-                name_label.setText(str(role.get("label") or ""))
-                name_label.show()
-                avatar.raise_()
-                name_label.raise_()
+                step = min(cw*.52, (w*.23 - cw) / max(1, len(cards)-1))
+                start = x - (cw + step*(len(cards)-1))/2
+                for i, code in enumerate(cards):
+                    rect = QRectF(round(start+i*step), round(y-height/2), cw, height)
+                    self.art.card(p, code, rect)
+                text(p, x, y+height/2+12, 140, 21, declared_type_label(row), IVORY, 13)
+            if current:
+                title = f"第 {snap.visible_trick_index} 轮   ·   第 {snap.step} 手"
+                action = "过牌" if current.get("action") == "pass" else declared_type_label(current)
+                detail = f"{self.labels.get(current['player'], current['player'])}   {action}"
+            else:
+                title = "开局"
+                detail = self.labels.get(self.game.get("starter"), "") + "  领出"
+            text(p, w/2, h/2-14, 228, 32, title, GOLD, 18 if w < 890 else 21, True)
+            text(p, w/2, h/2+13, 208, 24, detail, IVORY, 14)
 
-        def clear_bubbles(self) -> None:
-            for widgets in self.role_widgets.values():
-                widgets["bubble"].hide()
-
-        def show_bubble(self, corner: str, text: str) -> None:
-            widgets = self.role_widgets.get(corner)
-            if not widgets or not text:
-                return
-            bubble = widgets["bubble"]
-            bubble.setText(text)
-            bubble.show()
-            bubble.raise_()
-            widgets["avatar"].raise_()
-            widgets["name"].raise_()
-
-        def resizeEvent(self, event) -> None:
-            self._place_roles()
-            super().resizeEvent(event)
-
-        def _place_roles(self) -> None:
-            margin = 8
-            width = max(1, self.width())
-            height = max(1, self.height())
-            avatar_positions = {
-                "top_left": (margin, margin),
-                "top_right": (width - ROLE_SIZE - margin, margin),
-                "bottom_left": (margin, height - ROLE_SIZE - margin),
-                "bottom_right": (width - ROLE_SIZE - margin, height - ROLE_SIZE - margin),
-            }
-            bubble_offsets = {
-                "top_left": (ROLE_SIZE + 6, 0),
-                "top_right": (-(BUBBLE_SIZE[0] + 6), 0),
-                "bottom_left": (ROLE_SIZE + 6, ROLE_SIZE - BUBBLE_SIZE[1]),
-                "bottom_right": (-(BUBBLE_SIZE[0] + 6), ROLE_SIZE - BUBBLE_SIZE[1]),
-            }
-            for corner, widgets in self.role_widgets.items():
-                avatar_x, avatar_y = avatar_positions[corner]
-                widgets["avatar"].move(avatar_x, avatar_y)
-                label_x = avatar_x + (ROLE_SIZE - ROLE_LABEL_SIZE[0]) // 2
-                if corner.startswith("bottom_"):
-                    label_y = avatar_y - ROLE_LABEL_SIZE[1] - 2
-                else:
-                    label_y = avatar_y + ROLE_SIZE + 2
-                label_x = max(margin, min(width - ROLE_LABEL_SIZE[0] - margin, label_x))
-                label_y = max(margin, min(height - ROLE_LABEL_SIZE[1] - margin, label_y))
-                widgets["name"].move(label_x, label_y)
-                offset_x, offset_y = bubble_offsets[corner]
-                bubble_x = max(margin, min(width - BUBBLE_SIZE[0] - margin, avatar_x + offset_x))
-                bubble_y = max(margin, min(height - BUBBLE_SIZE[1] - margin, avatar_y + offset_y))
-                widgets["bubble"].move(bubble_x, bubble_y)
-                widgets["avatar"].raise_()
-                widgets["name"].raise_()
-                if widgets["bubble"].isVisible():
-                    widgets["bubble"].raise_()
+        def draw_recorder(self, p, start, side, h):
+            p.save()
+            p.translate(start, 0)
+            p.fillRect(QRectF(0, 0, side, h), QColor(PANEL))
+            text(p, 47, 28, 74, 28, "记牌器", IVORY, 16, True)
+            left = sum(item["count"] for item in self.rows if not item.get("isHeartLevel"))
+            text(p, side-40, 28, 75, 24, f"余 {left}", MUTED, 13)
+            row_h = (h-62) / len(self.rows)
+            for i, item in enumerate(self.rows):
+                y = 52 + (i+.5)*row_h
+                special = item.get("isHeartLevel")
+                count = item["count"]
+                color = HEART if special else GOLD if item["isLevel"] else MUTED
+                if item["isLevel"]:
+                    box(p, QRectF(8, y-row_h/2+1, side-16, row_h-2), CONTROL, 5)
+                text(p, 36, y, 56, 23, item["label"], color if count else DIM, 13, True)
+                slots = 2 if special or item["rank"] in ("SJ", "BJ") else 8
+                unit = (side-106)/8
+                for s in range(slots):
+                    box(p, QRectF(62+s*unit, y-4, unit-2, 8), color if count>s else LINE, 2)
+                text(p, side-24, y, 24, 22, count, IVORY if count else DIM, 14, True)
+            p.restore()
 
     class VisualizerWindow(qt["QMainWindow"]):
         def __init__(self, initial_path: str | None = None):
@@ -961,16 +800,16 @@ def build_main_window_class(qt: dict[str, Any]):
             self.step = 0
             self.setWindowTitle("RicePoker   ·   掼蛋牌桌与回放")
             self.human_window = None
-            self.resize(1600, 960)
-
+            size_window(self, 1260, 812)
             root = qt["QWidget"]()
-            root.setObjectName("root")
+            root.setObjectName("main")
             self.setCentralWidget(root)
-            layout = qt["QGridLayout"]()
-            layout.setSpacing(10)
-            layout.setContentsMargins(12, 12, 12, 12)
-            root.setLayout(layout)
-            root.setStyleSheet("#root { background: #eef2f7; }")
+            self.setFocusPolicy(Qt.StrongFocus)
+            self.setFocus()
+            layout = qt["QVBoxLayout"](root)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(0)
+            root.setStyleSheet(STYLE)
             self.card_cache = CardImageCache(qt)
             self.live_queue: queue.Queue[dict[str, Any]] = queue.Queue()
             self.live_thread: threading.Thread | None = None
@@ -988,219 +827,103 @@ def build_main_window_class(qt: dict[str, Any]):
             self.review_timer.setInterval(120)
             self.review_timer.timeout.connect(self.poll_review_events)
 
-            self.recorder = qt["QTableWidget"](0, 2)
-            self.recorder.setHorizontalHeaderLabels(["牌", "剩余"])
-            self.recorder.verticalHeader().setVisible(False)
-            self.recorder.setMaximumWidth(200)
-            self.recorder.setMinimumWidth(170)
-            self.recorder.setStyleSheet(
-                "QTableWidget { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; }"
-                "QHeaderView::section { background: #e2e8f0; padding: 4px; font-weight: 700; }"
-            )
-
-            self.level_label = qt["QLabel"]("级别: -")
-            self.level_label.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-            self.level_label.setMinimumWidth(220)
-            self.level_label.setMaximumWidth(240)
-            self.level_label.setStyleSheet(
-                "background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px;"
-                "color: #111827; font-size: 16px; font-weight: 700; padding: 10px;"
-            )
-
-            self.top_panel = HandPanel(
-                qt,
-                "Top",
-                self.card_cache,
-                CARD_SIZE,
-                orientation="horizontal",
-                overlap=18,
-                alignment=Qt.AlignHCenter | Qt.AlignBottom,
-                rotation_degrees=180,
-                reverse_order=True,
-            )
-            self.bottom_panel = HandPanel(
-                qt,
-                "Bottom",
-                self.card_cache,
-                CARD_SIZE,
-                orientation="horizontal",
-                overlap=18,
-                alignment=Qt.AlignHCenter | Qt.AlignTop,
-            )
-            self.left_panel = HandPanel(
-                qt,
-                "Left",
-                self.card_cache,
-                SIDE_CARD_SIZE,
-                orientation="vertical",
-                overlap=18,
-                alignment=Qt.AlignRight | Qt.AlignVCenter,
-                rotation_degrees=90,
-            )
-            self.right_panel = HandPanel(
-                qt,
-                "Right",
-                self.card_cache,
-                SIDE_CARD_SIZE,
-                orientation="vertical",
-                overlap=18,
-                alignment=Qt.AlignLeft | Qt.AlignVCenter,
-                rotation_degrees=270,
-                reverse_order=True,
-            )
-
-            self.center_group = qt["QGroupBox"]("本手出牌")
-            self.center_group.setStyleSheet(
-                "QGroupBox { background: #0f5132; color: #ffffff; border: 2px solid #14532d;"
-                "border-radius: 10px; margin-top: 12px; font-weight: 700; }"
-                "QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 5px; }"
-                "QLabel { color: #ffffff; }"
-            )
-            center_layout = qt["QGridLayout"]()
-            center_layout.setContentsMargins(16, 18, 16, 16)
-            center_layout.setSpacing(8)
-            self.center_group.setLayout(center_layout)
-            self.turn_label = qt["QLabel"]("未加载")
-            self.turn_label.setAlignment(Qt.AlignCenter)
-            self.turn_label.setStyleSheet("background: transparent; color: #ffffff; font-size: 18px; font-weight: 700;")
-            self.play_label = qt["QLabel"]("")
-            self.play_label.setAlignment(Qt.AlignCenter)
-            self.play_label.setWordWrap(True)
-            self.play_label.setStyleSheet("background: transparent; color: #ffffff; font-size: 15px;")
-            self.play_areas: dict[str, dict[str, Any]] = {}
-
-            def make_play_area(position: str, orientation: str, rotation_degrees: int, reverse_order: bool = False):
-                area = qt["QWidget"]()
-                area.setStyleSheet("background: transparent;")
-                area_layout = qt["QVBoxLayout"]()
-                area_layout.setContentsMargins(0, 0, 0, 0)
-                area_layout.setSpacing(2)
-                area.setLayout(area_layout)
-                label = qt["QLabel"]("")
-                label.setAlignment(Qt.AlignCenter)
-                label.setStyleSheet("background: transparent; color: #e2e8f0; font-weight: 700;")
-                stack = CardStackCanvas(
-                    qt,
-                    self.card_cache,
-                    CENTER_CARD_SIZE,
-                    orientation=orientation,
-                    overlap=24 if orientation == "horizontal" else 18,
-                    rotation_degrees=rotation_degrees,
-                    reverse_order=reverse_order,
-                )
-                area_layout.addWidget(label)
-                area_layout.addWidget(stack.widget, 0, Qt.AlignCenter)
-                self.play_areas[position] = {"label": label, "stack": stack}
-                return area
-
-            center_status = qt["QWidget"]()
-            center_status_layout = qt["QVBoxLayout"]()
-            center_status_layout.setContentsMargins(0, 0, 0, 0)
-            center_status.setLayout(center_status_layout)
-            center_status_layout.addStretch(1)
-            center_status_layout.addWidget(self.turn_label)
-            center_status_layout.addWidget(self.play_label)
-            center_status_layout.addStretch(1)
-
-            center_layout.addWidget(make_play_area("top", "horizontal", 180, True), 0, 1, Qt.AlignHCenter | Qt.AlignTop)
-            center_layout.addWidget(make_play_area("left", "vertical", 90), 1, 0, Qt.AlignLeft | Qt.AlignVCenter)
-            center_layout.addWidget(center_status, 1, 1)
-            center_layout.addWidget(make_play_area("right", "vertical", 270, True), 1, 2, Qt.AlignRight | Qt.AlignVCenter)
-            center_layout.addWidget(make_play_area("bottom", "horizontal", 0), 2, 1, Qt.AlignHCenter | Qt.AlignBottom)
-            center_layout.setColumnStretch(0, 1)
-            center_layout.setColumnStretch(1, 2)
-            center_layout.setColumnStretch(2, 1)
-            center_layout.setRowStretch(0, 1)
-            center_layout.setRowStretch(1, 2)
-            center_layout.setRowStretch(2, 1)
-            self.center_host = SquareTableHost(self.center_group)
-
-            self.table_area = RoleTableArea()
-            table_layout = qt["QGridLayout"]()
-            table_layout.setContentsMargins(0, 0, 0, 0)
-            table_layout.setSpacing(4)
-            self.table_area.setLayout(table_layout)
-            table_layout.addWidget(self.top_panel.group, 0, 0, 1, 3)
-            table_layout.addWidget(self.left_panel.group, 1, 0, 1, 1)
-            table_layout.addWidget(self.center_host, 1, 1, 1, 1)
-            table_layout.addWidget(self.right_panel.group, 1, 2, 1, 1)
-            table_layout.addWidget(self.bottom_panel.group, 2, 0, 1, 3)
-            table_layout.setColumnStretch(0, 1)
-            table_layout.setColumnStretch(1, 2)
-            table_layout.setColumnStretch(2, 1)
-            table_layout.setRowStretch(0, 0)
-            table_layout.setRowStretch(1, 1)
-            table_layout.setRowStretch(2, 0)
-
-            layout.addWidget(self.recorder, 0, 0, 1, 1)
-            layout.addWidget(self.table_area, 0, 1, 1, 1)
-            layout.addWidget(self.level_label, 0, 2, 1, 1)
-            layout.setColumnStretch(0, 0)
-            layout.setColumnStretch(1, 1)
-            layout.setColumnStretch(2, 0)
-            layout.setRowStretch(0, 1)
-
-            controls = qt["QWidget"]()
-            controls_layout = qt["QHBoxLayout"]()
-            controls.setLayout(controls_layout)
-            self.human_button = qt["QPushButton"]("人机对局")
-            self.human_button.setStyleSheet(
-                "QPushButton { background: #105649; color: white; font-weight: bold;"
-                " border: none; border-radius: 5px; padding: 7px 18px; }"
-                "QPushButton:hover { background: #1d705c; }"
-            )
-            self.human_button.clicked.connect(self.open_human_table)
-            self.open_button = qt["QPushButton"]("打开 JSON")
-            self.live_button = qt["QPushButton"]("实时对局")
-            self.stop_live_button = qt["QPushButton"]("停止实时")
-            self.first_button = qt["QPushButton"]("开局")
-            self.prev_button = qt["QPushButton"]("前一步")
-            self.next_button = qt["QPushButton"]("下一步")
-            self.last_button = qt["QPushButton"]("最后")
-            self.hand_combo = qt["QComboBox"]()
-            self.review_focus_combo = qt["QComboBox"]()
-            self.review_focus_combo.setMinimumWidth(96)
-            self.current_review_button = qt["QPushButton"]("当前牌局复盘")
-            self.postgame_review_button = qt["QPushButton"]("赛后复盘")
-            self.step_label = qt["QLabel"]("0 / 0")
-            self.live_status_label = qt["QLabel"]("")
-            self.live_status_label.setMinimumWidth(320)
-            self.live_status_label.setStyleSheet("color: #334155; font-weight: 700;")
+            header = bar(layout, "header", 10)
+            brand(self, header, "牌局回放")
+            header.addStretch()
+            self.score = label(header, "score")
+            self.level_label = label(header, "level")
+            self.level_label.hide()
+            header.addStretch()
+            self.human_button = button(header, "人机对局", self.open_human_table)
+            self.open_button = button(header, "打开 JSON", self.open_file)
+            self.live_button = button(header, "实时对局", self.start_live_match,
+                                      tip="启动四 Agent 对局，默认读取 .env")
+            self.stop_live_button = button(header, "停止实时", self.stop_live_match)
             self.stop_live_button.setEnabled(False)
-            controls_layout.addWidget(self.human_button)
-            controls_layout.addWidget(self.open_button)
-            controls_layout.addWidget(self.live_button)
-            controls_layout.addWidget(self.stop_live_button)
-            controls_layout.addWidget(qt["QLabel"]("牌局"))
-            controls_layout.addWidget(self.hand_combo, 1)
-            controls_layout.addWidget(self.first_button)
-            controls_layout.addWidget(self.prev_button)
-            controls_layout.addWidget(self.next_button)
-            controls_layout.addWidget(self.last_button)
-            controls_layout.addWidget(self.step_label)
-            layout.addWidget(controls, 1, 0, 1, 3)
-            review_controls = qt["QHBoxLayout"]()
-            review_controls.addWidget(qt["QLabel"]("复盘视角"))
-            review_controls.addWidget(self.review_focus_combo)
-            review_controls.addWidget(self.current_review_button)
-            review_controls.addWidget(self.postgame_review_button)
-            review_controls.addWidget(self.live_status_label, 1)
-            layout.addLayout(review_controls, 2, 0, 1, 3)
+            self.table_area = ReplayTable(self.card_cache)
+            layout.addWidget(self.table_area, 1)
 
-            self.open_button.clicked.connect(self.open_file)
-            self.live_button.clicked.connect(self.start_live_match)
-            self.stop_live_button.clicked.connect(self.stop_live_match)
-            self.first_button.clicked.connect(self.first_step)
-            self.prev_button.clicked.connect(self.prev_step)
-            self.next_button.clicked.connect(self.next_step)
-            self.last_button.clicked.connect(self.last_step)
+            self.playback = qt["QTimer"](self)
+            self.playback.setInterval(950)
+            self.playback.timeout.connect(self.next_step)
+            controls = bar(layout, pad=8)
+            self.hand_combo = Combo("选择牌局")
+            self.hand_combo.setFixedWidth(132)
+            controls.addWidget(self.hand_combo)
+            self.first_button = button(controls, "开局", self.first_step)
+            self.prev_button = button(controls, "前一步", self.prev_step, tip="左方向键")
+            self.auto_button = button(controls, "播放", self.toggle_playback, True, "空格播放或暂停")
+            self.next_button = button(controls, "下一步", self.next_step, tip="右方向键")
+            self.last_button = button(controls, "最后", self.last_step)
+            self.timeline = QSlider(Qt.Horizontal)
+            self.timeline.setAccessibleName("牌谱手数")
+            self.timeline.setFocusPolicy(Qt.TabFocus)
+            self.timeline.setMinimumHeight(40)
+            self.timeline.setCursor(Qt.PointingHandCursor)
+            controls.addWidget(self.timeline, 1)
+            self.step_label = label(controls, "score", "0 / 0")
+            self.step_label.setMinimumWidth(94)
+            self.step_label.setAlignment(Qt.AlignCenter)
+            self.timeline.valueChanged.connect(self.seek)
+            self.timeline.sliderPressed.connect(self.pause_playback)
             self.hand_combo.currentIndexChanged.connect(self.change_hand)
-            self.current_review_button.clicked.connect(self.start_current_review)
-            self.postgame_review_button.clicked.connect(self.request_postgame_review)
 
+            review = bar(layout, pad=8)
+            label(review, "mode", "复盘视角")
+            self.review_focus_combo = Combo("复盘视角")
+            self.review_focus_combo.setFixedWidth(172)
+            review.addWidget(self.review_focus_combo)
+            self.current_review_button = button(review, "当前牌局复盘", self.start_current_review)
+            self.postgame_review_button = button(review, "赛后复盘", self.request_postgame_review)
+            self.live_status_label = label(review, "message")
+            self.live_status_label.setSizePolicy(qt["QSizePolicy"].Ignored, qt["QSizePolicy"].Preferred)
+            self.live_status_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            review.setStretch(review.count() - 1, 1)
+            self.update_transport()
             if initial_path:
                 self.load_path(initial_path)
             self.update_review_controls()
+
+        def pause_playback(self):
+            self.playback.stop()
+            self.auto_button.setText("播放")
+
+        def toggle_playback(self):
+            if self.playback.isActive():
+                self.pause_playback()
+            elif self.auto_button.isEnabled():
+                if self.step == self.timeline.maximum():
+                    self.first_step()
+                self.playback.start()
+                self.auto_button.setText("暂停")
+
+        def seek(self, step):
+            self.pause_playback()
+            self.step = step
+            self.render()
+
+        def update_transport(self):
+            replay = self.active_replay()
+            total = len(replay.game.get("rounds") or []) if replay else 0
+            if self.step >= total or self.live_timer.isActive():
+                self.pause_playback()
+            self.timeline.blockSignals(True)
+            self.timeline.setRange(0, total)
+            self.timeline.setValue(self.step)
+            self.timeline.blockSignals(False)
+            self.step_label.setText(f"{self.step} / {total}")
+            ready = not self.live_timer.isActive()
+            self.hand_combo.setEnabled(ready and len(self.replays) > 1)
+            for b in (self.timeline, self.auto_button):
+                b.setEnabled(ready and total > 0)
+            for b in (self.first_button, self.prev_button):
+                b.setEnabled(ready and self.step > 0)
+            for b in (self.last_button, self.next_button):
+                b.setEnabled(ready and self.step < total)
+
+        def closeEvent(self, event):
+            self.pause_playback()
+            super().closeEvent(event)
 
         def open_human_table(self) -> None:
             from .guandan_play import build_human_window_class
@@ -1377,6 +1100,7 @@ def build_main_window_class(qt: dict[str, Any]):
             self.open_button.setEnabled(False)
             self.live_status_label.setText("正在启动四个 agent...")
             self.live_timer.start()
+            self.render()
             self.live_thread = threading.Thread(
                 target=self.run_live_match_worker,
                 args=(run_id, self.live_output_dir),
@@ -1550,6 +1274,7 @@ def build_main_window_class(qt: dict[str, Any]):
                 self.live_button.setEnabled(True)
                 self.stop_live_button.setEnabled(False)
                 self.open_button.setEnabled(True)
+                self.update_transport()
 
         def handle_live_event(self, event: dict[str, Any]) -> None:
             event_type = str(event.get("event", ""))
@@ -1571,6 +1296,7 @@ def build_main_window_class(qt: dict[str, Any]):
             if message:
                 print(message, flush=True)
                 self.live_status_label.setText(message[-120:])
+                self.live_status_label.setToolTip(message)
             if event_type == "error":
                 qt["QMessageBox"].critical(self, "实时对局错误", message)
 
@@ -1589,7 +1315,7 @@ def build_main_window_class(qt: dict[str, Any]):
                 if not isinstance(game, dict):
                     return
             game["_visualizerHandNo"] = hand_no
-            label = self.live_replay_label(hand_no, game)
+            label = f"实时 {hand_no:02d} 副"
             replay = HandReplay(label, None, game)
             index = self.live_hand_indices.get(hand_no)
             self.hand_combo.blockSignals(True)
@@ -1606,10 +1332,6 @@ def build_main_window_class(qt: dict[str, Any]):
             self.hand_combo.setCurrentIndex(index)
             self.hand_combo.blockSignals(False)
             self.render()
-
-        def live_replay_label(self, hand_no: int, game: dict[str, Any]) -> str:
-            levels = {str(team): str(level) for team, level in (game.get("levels") or {}).items()}
-            return f"实时第{hand_no:03d}局 {level_text(levels)} 当前{game.get('levelRank', '-')}"
 
         def active_replay(self) -> HandReplay | None:
             if not self.replays:
@@ -1632,12 +1354,15 @@ def build_main_window_class(qt: dict[str, Any]):
             except Exception as exc:
                 qt["QMessageBox"].critical(self, "加载失败", str(exc))
                 return
+            self.pause_playback()
             self.replay_index = 0
             self.step = 0
             self.hand_combo.blockSignals(True)
             self.hand_combo.clear()
-            for replay in self.replays:
-                self.hand_combo.addItem(replay.label)
+            for number, replay in enumerate(self.replays, 1):
+                match = re.match(r"hand_(\d+)", replay.label)
+                self.hand_combo.addItem(f"第 {int(match[1]) if match else number:02d} 副")
+                self.hand_combo.setItemData(number-1, replay.label, Qt.ToolTipRole)
             self.hand_combo.blockSignals(False)
             self.hand_combo.setCurrentIndex(0)
             self.render()
@@ -1645,167 +1370,80 @@ def build_main_window_class(qt: dict[str, Any]):
         def change_hand(self, index: int) -> None:
             if index < 0 or index >= len(self.replays):
                 return
+            self.pause_playback()
             self.replay_index = index
             self.step = 0
             self.render()
 
         def first_step(self) -> None:
-            self.step = 0
-            self.render()
+            self.seek(0)
 
         def prev_step(self) -> None:
-            self.step = max(0, self.step - 1)
-            self.render()
+            self.seek(max(0, self.step - 1))
 
         def next_step(self) -> None:
-            replay = self.active_replay()
-            if not replay:
-                return
-            self.step = min(len(replay.game.get("rounds") or []), self.step + 1)
-            self.render()
-
-        def last_step(self) -> None:
+            if self.sender() != self.playback:
+                self.pause_playback()
             replay = self.active_replay()
             if replay:
-                self.step = len(replay.game.get("rounds") or [])
+                self.step = min(len(replay.game.get("rounds") or []), self.step + 1)
                 self.render()
 
+        def last_step(self) -> None:
+            self.seek(self.timeline.maximum())
+
         def keyPressEvent(self, event) -> None:
-            if event.key() == Qt.Key_Right:
+            if event.key() == Qt.Key_Right and self.next_button.isEnabled():
                 self.next_step()
-            elif event.key() == Qt.Key_Left:
+            elif event.key() == Qt.Key_Left and self.prev_button.isEnabled():
                 self.prev_step()
+            elif event.key() == Qt.Key_Space and not event.isAutoRepeat():
+                self.toggle_playback()
             else:
                 super().keyPressEvent(event)
 
         def render(self) -> None:
+            self.update_transport()
             replay = self.active_replay()
             if not replay:
+                self.update_review_controls()
+                self.table_area.display(None, None)
+                self.score.clear()
+                self.level_label.hide()
                 return
             game = replay.game
             self.refresh_review_focus_combo(game)
             self.update_review_controls()
-            level_rank = str(game.get("levelRank", "2"))
             previous = self.last_snapshot if getattr(self, "last_game", None) is game else None
             snapshot = snapshot_for_step(game, self.step, previous)
             self.last_game, self.last_snapshot = game, snapshot
-            uid_by_position = {position: uid for uid, position in player_positions(game).items()}
-            positions = [
-                (self.bottom_panel, uid_by_position.get("bottom")),
-                (self.left_panel, uid_by_position.get("left")),
-                (self.top_panel, uid_by_position.get("top")),
-                (self.right_panel, uid_by_position.get("right")),
-            ]
-            for panel, uid in positions:
-                if uid is None:
-                    panel.set_title("")
-                    panel.set_cards([], level_rank)
-                else:
-                    cards = snapshot.hands.get(uid, [])
-                    panel.set_title("")
-                    panel.set_cards(cards, level_rank)
-            self.render_recorder(snapshot, level_rank)
-            self.render_level(game)
-            self.render_roles(game, snapshot)
-            self.render_center(game, snapshot, level_rank)
-            total = len(game.get("rounds") or [])
-            self.step_label.setText(f"{snapshot.step} / {total}")
-
-        def render_roles(self, game: dict[str, Any], snapshot: ReplaySnapshot) -> None:
-            paths = role_asset_paths()
-            by_number = {
-                int(match.group(1)): path
-                for path in paths
-                if (match := re.search(r"(\d+)", path.stem))
-            }
-            uid_to_role: dict[str, Path] = {}
-            for index, uid in enumerate(player_ids(game)):
-                number = player_number_map(game).get(uid)
-                if number in by_number:
-                    uid_to_role[uid] = by_number[number]
-                elif index < len(paths):
-                    uid_to_role[uid] = paths[index]
-            position_by_uid = player_positions(game)
-            labels = player_labels(game)
-            corner_to_role: dict[str, dict[str, Any]] = {}
-            for uid, role_path in uid_to_role.items():
-                corner_to_role[corner_for_position(position_by_uid.get(uid, "bottom"))] = {
-                    "path": role_path,
-                    "label": role_status_label(game, uid, len(snapshot.hands.get(uid, []))),
-                }
-            self.table_area.set_roles(corner_to_role)
-
-        def render_level(self, game: dict[str, Any]) -> None:
+            self.table_area.display(game, snapshot)
+            self.hand_combo.setToolTip(replay.label)
             levels = game.get("levels") or {}
-            lines = [
-                f"当前级牌: {game.get('levelRank', '-')}",
-                f"A队级别: {levels.get('A', '-')}",
-                f"B队级别: {levels.get('B', '-')}",
-            ]
+            self.score.setText(f"A 队  {levels.get('A', '–')}     B 队  {levels.get('B', '–')}")
+            self.level_label.setText(f"打 {game.get('levelRank', '–')}")
+            self.level_label.show()
+            if not self.live_timer.isActive() and not self.review_is_busy():
+                self.live_status_label.setText(self.table_note(game, snapshot))
+                self.live_status_label.setToolTip(self.live_status_label.text())
+
+        def table_note(self, game, snapshot):
             tribute = game.get("tribute") or {}
-            if tribute.get("enabled"):
-                if tribute.get("antiTribute"):
-                    lines.append("贡牌: 抗贡")
-                else:
-                    gives = " ".join(f"{item['from']}->{item['to']} {item['card']}" for item in tribute.get("gives") or [])
-                    lines.append(f"贡牌: {gives}")
-            else:
-                lines.append("贡牌: 无")
-            self.level_label.setText("\n".join(lines))
-
-        def render_recorder(self, snapshot: ReplaySnapshot, level_rank: str) -> None:
-            rows = rank_recorder_counts(snapshot.played_cards, level_rank)
-            self.recorder.setRowCount(len(rows))
-            for row_index, row in enumerate(rows):
-                label_item = qt["QTableWidgetItem"](str(row["label"]))
-                count_item = qt["QTableWidgetItem"](str(row["count"]))
-                if row.get("isHeartLevel"):
-                    label_item.setBackground(qt["Qt"].red)
-                    count_item.setBackground(qt["Qt"].red)
-                elif row.get("isLevel"):
-                    label_item.setBackground(qt["Qt"].yellow)
-                    count_item.setBackground(qt["Qt"].yellow)
-                self.recorder.setItem(row_index, 0, label_item)
-                self.recorder.setItem(row_index, 1, count_item)
-            self.recorder.resizeColumnsToContents()
-
-        def render_center(self, game: dict[str, Any], snapshot: ReplaySnapshot, level_rank: str) -> None:
-            current = snapshot.current_round
-            labels = player_labels(game)
-            position_by_uid = player_positions(game)
-            self.table_area.clear_bubbles()
-            for area in self.play_areas.values():
-                area["label"].setText("")
-                area["stack"].set_cards([], level_rank)
-            if current is None:
-                starter = game.get("starter", "-")
-                starter_uid = str(starter)
-                self.turn_label.setText("开局")
-                self.play_label.setText(labels.get(starter_uid, starter_uid))
-                return
-
-            for trick_round in snapshot.visible_trick_rounds:
-                if str(trick_round.get("action", "")).lower() != "play":
-                    continue
-                player = str(trick_round.get("player", "-"))
-                position = position_by_uid.get(player, "bottom")
-                area = self.play_areas[position]
-                cards = [normalize_card(card) for card in trick_round.get("cards") or []]
-                area["label"].setText(declared_type_label(trick_round))
-                area["stack"].set_cards(cards, level_rank)
-
-            player = str(current.get("player", "-"))
-            action = str(current.get("action", "")).lower()
-            player_text = labels.get(player, player)
-            action_text = "PASS" if action == "pass" else declared_type_label(current)
-            if snapshot.visible_trick_index:
-                self.turn_label.setText(f"第 {snapshot.visible_trick_index} 轮 / 第 {current.get('turn', snapshot.step)} 手")
-            else:
-                self.turn_label.setText(f"第 {current.get('turn', snapshot.step)} 手")
-            self.play_label.setText(f"{player_text}  {action_text}")
-            emotion = emotional_expression(current)
+            note = "无进贡"
+            if tribute.get("antiTribute"):
+                note = "抗贡"
+            elif tribute.get("gives"):
+                numbers = player_number_map(game)
+                note = "  ".join(
+                    f"{numbers.get(g['from'], g['from'])}号 → {numbers.get(g['to'], g['to'])}号  {format_card(g['card'])}"
+                    for g in tribute["gives"]
+                )
+                note = "进贡   " + note
+            emotion = emotional_expression(snapshot.current_round)
             if emotion:
-                self.table_area.show_bubble(corner_for_position(position_by_uid.get(player, "bottom")), emotion)
+                player = snapshot.current_round["player"]
+                note = f"{compact_player_label(game, player)}    {emotion}    ·    {note}"
+            return note
 
     return VisualizerWindow
 

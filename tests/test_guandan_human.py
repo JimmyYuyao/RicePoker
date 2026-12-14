@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from rice_poker.guandan_human import HUMAN, HumanMatch
+from rice_poker.guandan_play import result_text
 from rice_poker.guandan_referee import GuandanRuleError, validate_game
 from rice_poker.guandan_replay_agent import analyze_replay
 from rice_poker.guandan_scorenet import LIMIT, MODEL, SHA256, ScoreNet, _features
@@ -18,6 +19,19 @@ from rice_poker.guandan_visualizer import load_replays, player_positions
 SEED = "rice-human-test"
 ROOT = Path(__file__).resolve().parents[1]
 HAS_MODEL = importlib.util.find_spec("onnxruntime") and importlib.util.find_spec("numpy")
+
+
+def qt_test_application(qt):
+    """The Windows offscreen plugin can start without any font metrics."""
+    app = qt["QApplication"].instance() or qt["QApplication"](["test"])
+    if sys.platform == "win32" and app.platformName() == "offscreen":
+        from PyQt5.QtGui import QFontDatabase
+        if not QFontDatabase().families():
+            fonts = Path(os.environ["WINDIR"]) / "Fonts"
+            for name in ("msyh.ttc", "msyhbd.ttc", "georgiab.ttf", "segoeui.ttf"):
+                if (fonts / name).is_file():
+                    QFontDatabase.addApplicationFont(str(fonts / name))
+    return app
 
 
 def play_hint(match):
@@ -29,6 +43,21 @@ def play_hint(match):
 
 
 class HumanMatchTests(unittest.TestCase):
+    def test_final_result_overrides_double_finish_upgrade(self):
+        result = {"winnerTeam": "B", "finishOrder": ["u002", "u004", "u001", "u003"],
+                  "upgrade": 3, "nextLevels": {"A": "A", "B": "A"}}
+        self.assertIn("升至 A", result_text(result)[1])
+        result["matchWinnerTeam"] = "B"
+        title, detail = result_text(result)
+        self.assertEqual(title, "对方过 A 获胜")
+        self.assertIn("双上", detail)
+        self.assertNotIn("升", detail)
+        result.pop("matchWinnerTeam")
+        result["upgrade"] = 1
+        result["finishOrder"] = ["u002", "u001", "u003", "u004"]
+        result["rankResult"] = {"fromLevel": "A", "passedA": False}
+        self.assertIn("仍打 A", result_text(result)[1])
+
     def test_human_waits_for_confirmation(self):
         match = HumanMatch(SEED)
         self.assertEqual(player_positions(match.game)[HUMAN], "bottom")
@@ -167,7 +196,7 @@ class HumanWindowTests(unittest.TestCase):
         from rice_poker.guandan_visualizer import import_qt
         from rice_poker.guandan_play import build_human_window_class
         qt = import_qt()
-        cls.app = qt["QApplication"].instance() or qt["QApplication"](["test"])
+        cls.app = qt_test_application(qt)
         cls.window = build_human_window_class(qt)
         cls.QTest, cls.Qt, cls.QPoint = QTest, Qt, QPoint
 
@@ -199,6 +228,24 @@ class HumanWindowTests(unittest.TestCase):
         self.QTest.keyClick(w, self.Qt.Key_Return)
         self.assertEqual(w.match.game["rounds"][0]["declaredType"], "straight_flush")
         self.assertFalse(w.hint_button.isEnabled())
+
+    def test_motion_and_hint_shortcut_at_laptop_size(self):
+        w = self.w
+        w.resize(960, 640)
+        self.app.processEvents()
+        self.assertLessEqual(w.width(), 960)
+        self.assertLessEqual(w.height(), 640)
+        self.assertEqual(len(w.felt.card_rects()), 27)
+        self.assertFalse(w.felt.art.court.isNull())
+        from rice_poker.guandan_ui import PORTRAITS
+        self.assertEqual(len(set(PORTRAITS.values())), 4)
+        self.click(w.motion_button)
+        self.QTest.keyClick(w, self.Qt.Key_H)
+        self.assertTrue(w.felt.selected_cards())
+        self.assertFalse(w.match.game["rounds"])
+        self.click(w.play_button)
+        self.assertEqual(len(w.match.game["rounds"]), 1)
+        self.assertEqual(w.felt.motion.state(), w.felt.motion.Stopped)
 
     def test_broken_worker_falls_back_without_replaying_turn(self):
         w = self.w
@@ -240,3 +287,84 @@ class HumanWindowTests(unittest.TestCase):
         self.click(w.next_button)
         self.assertEqual(w.match.hand_no, 2)
         self.assertTrue(w.match.game["tribute"]["enabled"])
+
+
+@unittest.skipUnless(importlib.util.find_spec("PyQt5"), "PyQt5 needed for replay controls")
+class ReplayWindowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt5.QtCore import Qt
+        from PyQt5.QtTest import QTest
+        from rice_poker.guandan_visualizer import build_main_window_class, import_qt
+        qt = import_qt()
+        cls.app = qt_test_application(qt)
+        cls.window = build_main_window_class(qt)
+        cls.QTest, cls.Qt = QTest, Qt
+        cls.fixture = str(ROOT / "tests/fixtures/guandan/classic.json")
+
+    def setUp(self):
+        self.v = self.window()
+        self.addCleanup(self.v.close)
+        self.v.resize(960, 640)
+        self.v.show()
+        self.app.processEvents()
+
+    def test_seek_pause_and_end(self):
+        v = self.v
+        self.assertFalse(v.timeline.isEnabled())
+        self.assertFalse(v.auto_button.isEnabled())
+        v.load_path(self.fixture)
+        self.app.processEvents()
+        self.assertLessEqual(v.width(), 960)
+        self.assertLessEqual(v.height(), 640)
+        end = len(v.active_replay().game["rounds"])
+        self.assertEqual(v.timeline.maximum(), end)
+        v.auto_button.click()
+        self.assertTrue(v.playback.isActive())
+        v.timeline.setValue(4)
+        self.assertFalse(v.playback.isActive())
+        self.assertEqual(v.table_area.snapshot.step, 4)
+        self.assertEqual(v.step_label.text(), f"4 / {end}")
+        self.assertEqual(sum(r["count"] for r in v.table_area.rows if not r.get("isHeartLevel")),
+                         sum(map(len, v.last_snapshot.hands.values())))
+        v.timeline.setValue(end - 2)
+        v.playback.setInterval(8)
+        self.QTest.keyClick(v, self.Qt.Key_Space)
+        for _ in range(100):
+            if not v.playback.isActive():
+                break
+            self.QTest.qWait(10)
+        self.assertEqual(v.step, end)
+        self.assertFalse(v.playback.isActive())
+        self.assertFalse(v.next_button.isEnabled())
+        self.assertEqual(v.timeline.value(), end)
+        v.auto_button.click()
+        self.assertEqual(v.step, 0)
+        self.assertTrue(v.playback.isActive())
+        v.close()
+        self.assertFalse(v.playback.isActive())
+
+    def test_change_hand_and_live_event(self):
+        v = self.v
+        with TemporaryDirectory() as folder:
+            for i, name in enumerate(("classic", "immediate"), 1):
+                source = Path(self.fixture).with_name(name + ".json")
+                (Path(folder) / f"hand_{i:03d}.json").write_bytes(source.read_bytes())
+            v.load_path(folder)
+        v.timeline.setValue(2)
+        v.auto_button.click()
+        v.hand_combo.setCurrentIndex(1)
+        self.assertFalse(v.playback.isActive())
+        self.assertEqual(v.replay_index, 1)
+        self.assertEqual(v.timeline.value(), 0)
+        v.auto_button.click()
+        v.live_timer.start()
+        game = HumanMatch(SEED).game
+        v.set_live_replay({"event": "start", "handNo": 1, "game": game})
+        self.assertFalse(v.playback.isActive())
+        self.assertFalse(v.timeline.isEnabled())
+        self.assertFalse(v.auto_button.isEnabled())
+        v.live_timer.stop()
+        v.update_transport()
+        self.assertFalse(v.next_button.isEnabled())
