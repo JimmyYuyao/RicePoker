@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RicePoker · 同牌复盘</title>
+  <style>
+    :root{color-scheme:dark;--ink:#edf2ed;--muted:#a4b7b5;--felt:#114f42;--teal:#77d7bb;--line:#ffffff13;--gold:#f0cb88;--ochre:#f0cb88}
+    *{box-sizing:border-box}
+    body{margin:0;background:#0b1517;color:var(--ink);font:14px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+    a{color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}
+    button,select{cursor:pointer;color:inherit;background:#19292b;min-height:40px;padding:6px 12px;border:1px solid #334546;border-radius:7px;font:inherit}
+    button:disabled{opacity:.4;cursor:default}
+    button:enabled:hover,select:hover{border-color:var(--teal)}
+    button[aria-pressed=true]{background:#38352b;color:var(--gold);border-color:#867149}
+    :focus-visible{outline:3px solid #cf952b;outline-offset:3px}
+    h1,h2,p{margin:0}
+    h1{font-size:29px;letter-spacing:.04em}h2{font-size:19px}
+    small,.note{color:var(--muted);font-size:13px}
+    .wrap{max-width:1200px;margin:auto;padding:0 26px}
+    .row,nav,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .tools{justify-content:flex-start;gap:7px}
+    header{background:#0e1b1d;color:#fffdf4;border-bottom:1px solid var(--line)}
+    .hero{background:radial-gradient(ellipse at 65% 25%,#1e6954,#114f42 58%,#0d4138);border-radius:16px;padding-inline:26px;margin-bottom:18px;box-shadow:inset 0 0 0 1px #e1c38834}
+    .brand{display:flex;align-items:center;gap:8px;letter-spacing:-.6px}
+    .brand svg{width:26px}
+    #seed{overflow-wrap:anywhere}
+    #reports a{display:inline-flex;align-items:center;justify-content:center;background:#203133;border-radius:9px;min-height:42px;flex:1;text-align:center;text-decoration:none;padding:6px}
+    #reports a:hover{background:#2e4344}
+    #first a,#sample a{text-decoration:none}
+    #first a:hover,#sample a:hover{text-decoration:underline}
+    .sim{font-size:13px;color:var(--muted);margin:8px 0}
+    #sample .duel strong{display:block;font-size:18px;font-weight:600;margin:4px 0}
+    nav{padding:16px 0;color:#cae2d5;font-size:13px}
+    nav b{font:600 24px Georgia,serif;color:var(--gold)}
+    header a{color:var(--gold)}
+    .hero{display:grid;grid-template-columns:1.1fr 1.7fr;gap:28px;padding:22px 26px;align-items:center}
+    .hero p{color:#c8ddd2;margin-top:8px}
+    .label{letter-spacing:.1em;color:var(--gold);font-size:13px}
+    .duel{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .duel>div{min-width:0}
+    #first>div{border-left:1px solid #ffffff30;padding-left:22px}
+    .cards{display:flex;flex-wrap:wrap;align-items:center;min-height:77px;margin:8px 0 5px;padding-right:13px}
+    .cards img{display:block;border-radius:5px;width:54px;box-shadow:0 2px 5px #001b1940;margin-right:-13px}
+    .cards img:hover{z-index:1}
+    .pass{display:inline-block;padding:6px 14px;border:1px dashed currentColor;border-radius:6px}
+    main{padding-bottom:32px}
+    .panel{background:#111f21;border:1px solid var(--line);border-radius:14px;padding:22px;min-width:0}
+    #direct{margin-top:18px;display:grid;grid-template-columns:auto minmax(140px,1fr) auto;gap:20px;align-items:center}
+    #direct[hidden]{display:none}
+    #score{font-size:18px;color:var(--teal)}
+    .bar{background:var(--gold);height:9px;border-radius:6px;overflow:hidden;margin:5px 0}
+    #won{height:100%;background:var(--teal)}
+    .scope{padding:23px 0 12px}
+    .columns{display:grid;grid-template-columns:1.05fr 1fr;gap:16px;align-items:start}
+    table{width:100%;border-collapse:collapse;margin-top:15px;text-align:right}
+    th,td{padding:7px 5px;border-bottom:1px solid var(--line)}
+    th:first-child,td:first-child{text-align:left;color:var(--muted)}
+    td:nth-child(2),th:nth-child(2){color:var(--teal);font-weight:600}
+    td:nth-child(3),th:nth-child(3){color:var(--ochre);font-weight:600}
+    .sub{margin-top:13px}
+    .link{font-size:14px;font-weight:600}
+    #sample{margin-top:14px;background:#19292b;border-radius:10px;padding:15px}
+    .impact{font-weight:600;color:var(--gold);margin-bottom:10px}
+    #sample .duel{margin:12px 0;padding:14px 0;border-block:1px solid var(--line)}
+    #sample .duel>div:first-child b{color:var(--ochre)}
+    #sample .duel>div:last-child b{color:var(--teal)}
+    #position{font-size:13px;color:var(--muted)}
+    #summary{font-size:17px;font-weight:600;margin:9px 0}
+    details{padding:15px 0}summary{cursor:pointer;color:var(--teal);font-weight:600}
+    @media(max-width:900px){
+      .columns,.hero{grid-template-columns:1fr}.hero{gap:16px}#direct{grid-template-columns:1fr;gap:7px}
+    }
+    @media(max-width:540px){
+      .hero{padding:16px}.wrap{padding:0 13px}#seed{order:3;width:100%}.panel{padding:14px}.scope button{padding:5px 11px}table{font-size:13px}
+      #first>div{padding-left:9px}.cards img{width:43px;margin-right:-18px}.cards{min-height:62px;padding-right:18px}
+      #sample{padding:11px}.duel{gap:8px}.tools{gap:5px}th,td{padding:7px 2px}
+    }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><b class="brand"><svg class="mark" viewBox="0 0 32 36" aria-hidden="true">
+          <path fill="currentColor" d="M16 1C13 6 1 12 1 20a8 8 0 0 0 13 6c-.2 3-1.6 6-4 8h12c-2.4-2-3.8-5-4-8a8 8 0 0 0 13-6C31 12 19 6 16 1"/>
+          <path fill="#142321" d="M16 8q-4 4 0 8 4-4 0-8m-6 6q0 5 5 6 0-5-5-6m12 0q0 5-5 6 0-5 5-6m-12 6q0 5 5 6 0-5-5-6m12 0q0 5-5 6 0-5 5-6"/>
+        </svg>RicePoker</b><span id="seed"></span><a href="comparison.json">对照数据 ↗</a></nav>
+    <div class="hero">
+      <div><span class="label" id="firstTurn"></span><h1>同牌对照复盘</h1>
+        <p id="intro"></p></div>
+      <div id="first" class="duel"></div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="panel" id="direct" hidden>
+    <div><h2>直接对阵 · 换队验证</h2><p id="pairs" class="note"></p></div>
+    <div><div class="row"><strong id="score"></strong><span id="randomWins"></span></div>
+      <div class="bar"><div id="won"></div></div><div class="note" id="splits"></div></div>
+    <p class="note">每副牌交换两队各打一次。<br>胜率只适用于本次对阵。</p>
+  </section>
+  <div class="row scope"><h2>自对弈 · 同一副起手牌</h2><div class="tools" id="scopes" aria-label="统计范围"></div></div>
+  <div class="columns">
+    <section class="panel">
+      <div class="row"><h2 id="heading"></h2><span class="note" id="diff"></span></div>
+      <table><thead><tr><th>观察项</th><th>ScoreNet</th><th>随机策略</th></tr></thead><tbody id="metrics"></tbody></table>
+      <div id="reports" class="row sub"></div>
+      <p class="note sub">可选决策指至少有两个合法动作。主动过牌和压过搭档分别以可接牌、可压在场搭档的次数为分母。规则建议复查表示评分差超过 20 分，仅供回看。</p>
+    </section>
+    <section class="panel">
+      <h2>同一局面，AI 会怎么出？</h2>
+      <p class="note">沿用随机桌的牌局进程。ScoreNet 只看当时的手牌和公开信息，建议不改变实战。</p>
+      <p id="summary" aria-live="polite"></p>
+      <div class="row"><select id="filter" aria-label="筛选决策"></select><div class="tools">
+        <button id="prev" type="button" aria-label="上一个案例">←</button>
+        <span id="position"></span><button id="next" type="button" aria-label="下一个案例">→</button>
+      </div></div>
+      <div id="sample" aria-live="polite"></div>
+      <p class="note sub">同一组牌声明不同牌型也计作分歧。模拟胜率受样本与续局策略影响。替换动作直接结束本副时，另列裁判重算结果。</p>
+    </section>
+  </div>
+  <details><summary>实验方法与原始牌谱</summary>
+    <p class="sub">南北为 A 队，东西为 B 队。两桌四席分别全部使用 ScoreNet 或随机策略，每局从打 2 开始。随机策略对引擎列出的每个合法动作等概率抽取，允许过牌时也包含过牌。不同牌型的候选数量可能相差很大。ScoreNet 会先按牌型和大小等信息筛选代表动作再推理。</p>
+    <p class="sub">自对弈只比较这副牌的打法和节奏。行动包括出牌与过牌。炸牌包含炸弹、同花顺和四大天王。能走未走按回合计数，同一张牌可能多次出现机会。两桌发生分歧后，不再按手数对齐。</p>
+    <p class="sub"><a href="scorenet.json">ScoreNet 原谱</a>　<a href="random.json">随机原谱与 AI 建议</a>　<a href="comparison.json">统计与换队结果</a></p>
+  </details>
+</main>
+<script id="comparison-data" type="application/json">__COMPARISON_JSON__</script>
+<script>
+  const get = id => document.getElementById(id);
+  const data = JSON.parse(get("comparison-data").textContent);
+  const {seats, tables, first, direct} = data;
+  const names = {scorenet:"ScoreNet", random:"随机策略"};
+  const seatOf = uid => seats[uid] + "家";
+  const pct = (n, total) => total ? (100*n/total).toFixed(1) + "%" : "—";
+  const ratio = (n, total) => total ? n + " / " + total : "—";
+  const kind = play => data.types[play.declaredType] || "过牌";
+  const link = (policy, uid, turn) => tables[policy].scopes[uid].file + (turn ? "#turn-" + turn : "");
+  function add(parent, tag, text, cls) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  function draw(parent, play) {
+    const box = add(parent, "div", "", "cards");
+    if (!play.cards.length) add(box, "span", "过牌", "pass");
+    for (const card of play.cards) {
+      const img = document.createElement("img");
+      img.src = data.assetBase + "/" + encodeURIComponent(card) + ".jpg";
+      img.alt = img.title = card;
+      box.append(img);
+    }
+  }
+  get("seed").textContent = "种子 " + data.seed + "　·　打 " + data.level + "　·　" + seatOf(data.starter) + "首出";
+  if (first) {
+    get("firstTurn").textContent = "首次分歧　/　第 " + first.turn + " 手";
+    get("intro").textContent = seatOf(first.player) + "面对相同的 " + first.options + " 个合法动作。点击牌组标题查看当时手牌。";
+    for (const id of Object.keys(names)) {
+      const box = add(get("first"), "div", "");
+      add(box, "a", names[id] + " · " + kind(first[id]) + " ↗", "link").href = link(id, first.player, first.turn);
+      draw(box, first[id]);
+    }
+  } else {
+    get("intro").textContent = "两桌行动完全相同。";
+  }
+  if (direct.games) {
+    get("direct").hidden = false;
+    get("pairs").textContent = direct.pairs.length + " 副新牌，共 " + direct.games + " 局";
+    get("score").textContent = "ScoreNet " + direct.aiWins + " 胜 · " + pct(direct.aiWins, direct.games);
+    get("won").style.width = pct(direct.aiWins, direct.games);
+    get("randomWins").textContent = "随机 " + (direct.games - direct.aiWins) + " 胜";
+    get("splits").textContent = "AI 双胜 " + direct.both + " 组　各胜一局 " + direct.split + " 组　AI 双负 " + direct.neither + " 组";
+  }
+  let rows = [], filtered = [], index = 0;
+  function showSample() {
+    const box = get("sample"), row = filtered[index];
+    box.replaceChildren();
+    get("prev").disabled = index <= 0;
+    get("next").disabled = index + 1 >= filtered.length;
+    get("position").textContent = filtered.length ? (index+1) + " / " + filtered.length : "—";
+    if (!row) {box.textContent = "该视角下没有相应决策。";return;}
+    const meta = add(box, "div", "", "row");
+    add(meta, "b", "第 " + row.turn + " 手 · " + seatOf(row.player));
+    add(meta, "span", row.label, "note");
+    const p = row.previous;
+    const status = p ? seatOf(p.player) + "打出" + kind(p) + " " + p.cards.join(" ") : "本轮首出";
+    add(box, "p", status + (row.partnerAhead ? "（搭档在前）" : ""), "note");
+    add(box, "p", "手中 " + row.size + " 张，" + row.options + " 个合法动作", "note");
+    const duel = add(box, "div", "", "duel");
+    for (const key of ["actual","shadow"]) {
+      const play = row[key], side = add(duel,"div","");
+      add(side, "b", key === "actual" ? "随机实战" : "ScoreNet 建议");
+      draw(side, play);
+      if (row.odds) add(side, "strong", pct(row.odds[key],row.odds.samples));
+      add(side, "span", kind(play) + " · 剩 " + (row.size-play.cards.length) + " 张", "note");
+    }
+    if (row.odds) add(box, "p", "牌下为本队模拟胜率 · " + row.odds.samples + " 组相同余牌，规则续局", "sim");
+    if (row.impact) add(box, "p", row.impact, "impact");
+    add(box, "a", "回到随机桌第 " + row.turn + " 手，查看手牌和记牌器 ↗", "link").href = link("random",row.player,row.turn);
+  }
+  function applyFilter() {
+    const label = get("filter").value;
+    filtered = rows.filter(r => label === "全部决策" || (label === "全部分歧" ? r.label !== "选择相同" : r.label === label));
+    index = 0;
+    showSample();
+  }
+  function showScope(uid) {
+    const all = uid === "all";
+    for (const el of get("scopes").children) el.setAttribute("aria-pressed",el.value === uid);
+    const a = tables.scorenet.scopes[uid], b = tables.random.scopes[uid];
+    get("heading").textContent = (all ? "全桌" : seatOf(uid)) + "打法对照";
+    get("diff").textContent = "行动次数相差 " + Math.abs(b.turns-a.turns) + " 次";
+    get("metrics").replaceChildren();
+    function metric(name, left, right) {
+      const tr = add(get("metrics"),"tr","");
+      for (const text of [name,left,right]) add(tr,"td",text);
+    }
+    const outcome = r => all ? r.winnerTeam + " 队升 " + r.upgrade + " 级" : "第 " + (r.finishOrder.indexOf(uid)+1) + " 名";
+    metric(all ? "本副结果" : "名次",outcome(tables.scorenet.result),outcome(tables.random.result));
+    for (const [name, fn] of [
+      ["总行动", m=>m.turns],["可选决策", m=>m.choices],["只能过牌", m=>m.forcedPass],
+      ["实际出牌", m=>m.plays],["每次出牌张数",m=>m.plays?(m.cards/m.plays).toFixed(2):"—"],
+      ["主动过牌",m=>ratio(m.optionalPass,m.canRespond)],["压过搭档",m=>ratio(m.partnerOvertakes,m.partnerAhead)],
+      ["使用炸牌",m=>m.bombs],["能走未走",m=>m.skippedFinish],
+      ["规则建议复查",m=>ratio(m.flagged,m.choices)]
+    ]) metric(name,fn(a),fn(b));
+    get("reports").replaceChildren();
+    const focus = all ? data.starter : uid;
+    for (const id of Object.keys(names)) add(get("reports"),"a", names[id] + " · " + seatOf(focus) + "复盘 ↗","link").href = link(id,focus);
+    rows = data.choices.filter(r=>all || r.player === uid);
+    const count = rows.filter(r=>r.label !== "选择相同").length;
+    get("summary").textContent = rows.length + " 次可选决策中，" + count + " 次选择不同";
+    const select = get("filter");
+    select.replaceChildren();
+    for (const label of ["能否走完","搭档在前","炸牌取舍","跟牌取舍","出牌不同","全部分歧","选择相同","全部决策"]) {
+      const n = label === "全部分歧" ? count : label === "全部决策" ? rows.length : rows.filter(r=>r.label === label).length;
+      if (n || label === "全部决策") add(select,"option",label + " · " + n).value = label;
+    }
+    applyFilter();
+  }
+  for (const uid of ["all",...Object.keys(seats)]) {
+    const button = add(get("scopes"),"button",uid === "all" ? "全桌" : seats[uid]);
+    button.value = uid;
+    button.onclick = () => showScope(uid);
+  }
+  get("filter").onchange = applyFilter;
+  get("prev").onclick = () => {index--;showSample();};
+  get("next").onclick = () => {index++;showSample();};
+  showScope("all");
+</script>
+</body>
+</html>

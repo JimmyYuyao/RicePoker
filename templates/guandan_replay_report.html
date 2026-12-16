@@ -1,522 +1,829 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>掼蛋复盘报告</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --bg: #f3f6fb;
-      --panel: #ffffff;
-      --ink: #142033;
-      --muted: #64748b;
-      --line: #d9e2ef;
-      --good: #15803d;
-      --bad: #b91c1c;
-      --unable: #475569;
-      --accent: #0f766e;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
-      font-size: 14px;
-    }
-    .shell {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 24px;
-    }
-    header {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 16px;
-      align-items: end;
-      margin-bottom: 18px;
-    }
-    h1 {
-      margin: 0 0 8px;
-      font-size: 28px;
-      letter-spacing: 0;
-    }
-    .meta {
-      color: var(--muted);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px 16px;
-    }
-    .summary {
-      max-width: 560px;
-      padding: 12px 14px;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--panel);
-      line-height: 1.55;
-    }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .stat {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 14px;
-    }
-    .stat .label {
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
-    .stat .value {
-      font-size: 26px;
-      font-weight: 800;
-    }
-    .panel {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      overflow: hidden;
-    }
-    .focus-board {
-      display: grid;
-      grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.7fr);
-      gap: 14px;
-      margin-bottom: 16px;
-    }
-    .focus-card {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      overflow: hidden;
-    }
-    .focus-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--line);
-      background: #eef6f5;
-    }
-    .focus-controls {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    button, select {
-      min-height: 32px;
-      border: 1px solid #bfd0df;
-      border-radius: 6px;
-      background: #fff;
-      color: var(--ink);
-      font: inherit;
-    }
-    button {
-      padding: 0 10px;
-      font-weight: 800;
-      cursor: pointer;
-    }
-    button:disabled {
-      color: #94a3b8;
-      cursor: default;
-      background: #f1f5f9;
-    }
-    select {
-      min-width: 180px;
-      padding: 0 8px;
-    }
-    .focus-body {
-      padding: 14px;
-      display: grid;
-      gap: 12px;
-    }
-    .info-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-    }
-    .info-box {
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 10px;
-      min-height: 86px;
-      background: #fbfdff;
-    }
-    .info-box h3 {
-      margin: 0 0 8px;
-      font-size: 13px;
-      color: var(--muted);
-    }
-    .hand-zone .cards {
-      min-width: 0;
-      gap: 5px;
-    }
-    .recorder-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-      gap: 6px;
-      padding: 12px;
-    }
-    .recorder-cell {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 6px 8px;
-      background: #fff;
-      font-weight: 800;
-    }
-    .recorder-cell.level {
-      background: #fef9c3;
-      border-color: #fde68a;
-    }
-    .recorder-cell.heart {
-      background: #fee2e2;
-      border-color: #fecaca;
-      color: #991b1b;
-    }
-    .toolbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--line);
-    }
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      color: var(--muted);
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      min-height: 24px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: #f8fafc;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .pill.good { color: var(--good); border-color: #bbf7d0; background: #f0fdf4; }
-    .pill.bad { color: var(--bad); border-color: #fecaca; background: #fef2f2; }
-    .pill.unable { color: var(--unable); border-color: #cbd5e1; background: #f8fafc; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    th, td {
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--line);
-      vertical-align: top;
-      text-align: left;
-    }
-    th {
-      position: sticky;
-      top: 0;
-      background: #eaf0f8;
-      z-index: 1;
-      font-size: 13px;
-    }
-    tbody tr:hover { background: #f8fafc; }
-    tbody tr[data-focus-index] { cursor: pointer; }
-    tbody tr.selected { background: #ecfeff; outline: 2px solid #99f6e4; outline-offset: -2px; }
-    .cards {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      min-width: 140px;
-    }
-    .card {
-      display: inline-flex;
-      width: 48px;
-      height: 68px;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      align-items: center;
-      justify-content: center;
-    }
-    .card-img {
-      width: 48px;
-      height: 68px;
-      object-fit: cover;
-      border-radius: 5px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.24);
-      background: #fff;
-      display: block;
-    }
-    .hand-zone .card {
-      width: 58px;
-      height: 82px;
-    }
-    .hand-zone .card-img {
-      width: 58px;
-      height: 82px;
-    }
-    .analysis {
-      line-height: 1.55;
-      max-width: 460px;
-    }
-    .muted { color: var(--muted); }
-    @media (max-width: 900px) {
-      header { grid-template-columns: 1fr; }
-      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .focus-board { grid-template-columns: 1fr; }
-      .info-grid { grid-template-columns: 1fr; }
-      .shell { padding: 14px; }
-      th:nth-child(5), td:nth-child(5) { display: none; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RicePoker · 对局复盘</title>
+<style>
+:root{
+  color-scheme:dark;
+  --night:#0b1517; --rail:#111f21; --raised:#19292b; --control:#203133;
+  --border:#273739; --line:#ffffff13; --rice:#edf2ed; --ash:#a4b7b5;
+  --quiet:#849b9a; --gold:#f0cb88; --jade:#77d7bb; --red:#ff9185;
+  --pad:20px; --gutter:16px; --corner:16px;
+  font:14px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,figure{margin:0}
+body{background:var(--night);color:var(--rice);-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+button,a,summary{font:inherit;color:inherit;cursor:pointer;text-decoration:none}
+button{border:0;background:none;padding:0}
+button:disabled{opacity:.32;cursor:default}
+button:enabled:hover,.link:hover,summary:hover{color:var(--gold);background:#ffffff08}
+button:enabled:active{background:#ffffff14}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+h1,h2,h3,b,strong{font-weight:650}
+h1{font-size:26px;line-height:1.25;letter-spacing:-.6px}
+h2{font-size:16px;letter-spacing:.02em}
+h3{font-size:14px}
+small,.small{font-size:12px;color:var(--ash)}
+i{font-style:normal}
+svg{display:block}
+.ico{height:18px;width:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.flex,.between,.brand,.link,.seat,.caption,.key,.pager,.cluster{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between}
+.cluster{gap:16px}
+.gold{color:var(--gold)}
+.jade{color:var(--jade)}
+.muted{color:var(--ash)}
+.wrap{width:min(100%,1600px);margin:auto;padding:0 clamp(18px,3.2vw,52px)}
+.top{background:#0e1b1d;border-bottom:1px solid var(--line)}
+.top .wrap{min-height:64px}
+.brand{color:var(--gold);font:600 24px/1 Georgia,serif;letter-spacing:-.6px}
+.mark{width:28px;height:32px}
+.crumb{border-left:1px solid var(--border);padding-left:18px;color:#cedad6;font-weight:600;letter-spacing:.1em}
+.link{min-height:40px;border-radius:8px;color:var(--ash);font-size:13px;padding:0 8px}
+.switch{display:flex;gap:2px;align-items:center;padding:3px;border:1px solid var(--border);border-radius:11px;background:#0c1819}
+.switch>*{display:grid;place-items:center;height:34px;min-width:44px;border-radius:7px;padding:0 12px;font-size:13px;color:var(--ash)}
+.switch>:hover{color:var(--rice)}
+.switch>[aria-current=true],.switch>[aria-pressed=true]{color:var(--gold);background:#38352b;font-weight:650}
+.mast{min-height:100px;padding:20px 0;gap:16px}
+.portrait{display:block;width:52px;aspect-ratio:1;flex:none;overflow:hidden;position:relative;border-radius:50%;background:#e9d7af;box-shadow:0 0 0 2px var(--night),0 0 0 3px #c6aa70}
+.portrait img{position:absolute;width:540.52%;max-width:none}
+#subtitle{font-size:13px;color:var(--ash);margin-top:5px}
+#result{font-size:12px;font-weight:600;color:var(--gold);padding:3px 9px;background:#f9cb7414;border-radius:6px}
+#stats{display:flex;text-align:center}
+#stats div{position:relative;padding:0 clamp(16px,2.3vw,40px)}
+#stats div:last-child{padding-right:6px}
+#stats div+div:before{content:"";position:absolute;left:0;top:18%;height:64%;width:1px;background:var(--border)}
+#stats b{display:block;font-size:23px;line-height:1.2;letter-spacing:-.5px}
+#stats small{display:block;margin-top:4px}
+.workspace{display:grid;grid-template-columns:clamp(212px,16vw,248px) minmax(0,1fr) clamp(272px,21.5vw,324px);grid-template-areas:"list stage notes";gap:var(--gutter);align-items:start}
+.panel{border-radius:var(--corner);background:var(--rail);box-shadow:inset 0 0 0 1px var(--line);min-width:0}
+.panelHead{padding:18px var(--pad) 14px}
+.panelHead .ico{color:var(--ash)}
+.history{grid-area:list;contain:size;align-self:stretch;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.history .switch{margin:0 14px 12px}
+.history .switch button{flex:1;white-space:nowrap;padding:0 4px}
+#turnRows{height:0;min-height:230px;flex:1 1 0px;overflow-y:auto;padding:0 10px 12px;scrollbar-width:thin;scrollbar-color:#394c4c transparent;overscroll-behavior:contain}
+.entry{width:100%;display:grid;grid-template-columns:29px minmax(0,1fr) 10px;align-items:center;gap:8px;text-align:left;min-height:58px;padding:8px 10px;border-radius:9px;margin:2px 0}
+.entry .num{font-size:13px;color:var(--quiet);font-family:Consolas,monospace}
+.entry b{font-size:13px;display:block;font-weight:550}
+.entry small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;margin-top:2px;letter-spacing:.3px}
+.entry[aria-current=true]{background:#35332a;box-shadow:inset 3px 0 var(--gold)}
+.entry[aria-current=true] .num,.entry[aria-current=true] b{color:var(--gold)}
+.entry.forced b{color:var(--ash)}
+.spot{display:inline-block;width:6px;height:6px;background:var(--gold);border-radius:50%;flex:none}
+.entry .spot{justify-self:center}
+.historyFoot{min-height:44px;border-top:1px solid var(--line);justify-content:center;color:var(--ash);font-size:12px}
+.stage{grid-area:stage;min-width:0;display:grid;gap:var(--gutter)}
+.board{overflow:hidden}
+.headbar{padding:10px var(--pad);gap:10px;min-height:62px}
+.turnTitle{gap:10px}
+.turnTitle b{font-size:19px;white-space:nowrap}
+#phase{color:var(--ash);border-left:1px solid #ffffff26;padding-left:12px;line-height:1.2;font-size:13px}
+.pager{gap:5px}
+.pager button,.key{height:40px;min-width:40px;display:grid;place-items:center;background:var(--control);border-radius:9px}
+#focusTurnSelect{display:flex;justify-content:center;gap:6px;font-size:13px;color:var(--ash);padding:0 12px;min-width:84px}
+#focusTurnSelect .ico{width:14px}
+.felt{position:relative;isolation:isolate;background:radial-gradient(ellipse at 50% 25%,#1e6954,#114f42 58%,#0d4138);padding:16px var(--pad) 20px;overflow:hidden;box-shadow:inset 0 1px #ffffff13,inset 0 -1px #0004}
+.felt:before,.felt:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1}
+.felt:before{opacity:.09;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23f)' d='M0 0h160v160H0z'/%3E%3C/svg%3E")}
+.felt:after{inset:7px;border:1px solid #e1c38834;border-radius:14px}
+.seats{display:flex;align-items:center;justify-content:space-around;gap:8px}
+.seat{color:#c9e3da;font-size:12px;gap:7px}
+.seat b{color:white;font-size:14px;font-weight:600}
+.seat.self,.seat.self b{color:#ffe3ad}
+.seat .portrait{width:28px;box-shadow:0 0 0 1px #e8d2a678}
+.seat.self .portrait{box-shadow:0 0 0 2px var(--gold)}
+#previous{font-size:13px;min-height:24px;justify-content:center;gap:10px;color:#d4e8dd;margin-top:14px;flex-wrap:wrap}
+#previous:before,#previous:after{content:"";height:1px;flex:1;max-width:70px;background:linear-gradient(90deg,transparent,#a6cab378)}
+#previous:after{transform:rotate(180deg)}
+#previous strong{color:white;font-weight:600}
+.duel{display:grid;grid-template-columns:minmax(0,1fr) 32px minmax(0,1fr);align-items:center;padding:12px 0 16px}
+.move{text-align:center;min-width:0}
+.caption{justify-content:center;font-weight:600;font-size:15px;color:#f5fcf9;gap:7px}
+.caption .ico{height:16px;width:16px}
+#altCaption{color:#ffe1a7}
+#vs{display:flex;flex-direction:column;gap:10px;align-items:center;font:italic 600 17px Georgia,serif;color:#d3daba}
+#vs:before,#vs:after{content:"";height:42px;width:1px;background:#e8e3b945}
+.cards{display:flex;justify-content:center;align-items:center;isolation:isolate;min-width:0}
+.move .cards{height:clamp(112px,9.8vw,148px);margin:4px 0}
+.card-img{display:block;aspect-ratio:492/696;object-fit:cover;width:100%;border-radius:7%;box-shadow:0 2px 5px #00190945,0 5px 14px #00190930;outline:1px solid #00160917}
+.card{position:relative;display:block;min-width:0;flex:none;width:var(--width);margin-left:var(--overlap)}
+.card:first-child{margin-left:0}
+.card:hover{z-index:10;transform:translateY(-5px)}
+.cards .emptyPlay{font-size:21px;letter-spacing:.08em;color:#e0eee6;padding:10px 26px;border:1px dashed #c0ddcd70;border-radius:10px}
+.moveLabel{font-size:13px;color:#c4e1d5}
+.moveLabel b{color:white}
+.handBar{border-top:1px solid #e7edce32;padding-top:12px}
+.handBar small{color:#c3e0d4}
+.handBar .flex{gap:6px}
+#legend{color:#f2d99d}
+#legend:before{content:"";display:inline-block;width:8px;height:10px;border:1px solid;border-radius:2px;transform:translateY(1px);margin-right:6px}
+#currentHand{padding:18px 0 2px;min-height:100px}
+#currentHand .card.used{transform:translateY(-9px);border-radius:7%;box-shadow:0 0 0 2px #edc57d}
+#currentHand .card:hover{transform:translateY(-14px)}
+#currentHand.two{display:grid;grid-template-columns:1fr;gap:15px}
+
+ .insights{grid-area:notes;display:grid;gap:var(--gutter);min-width:0}
+.analysis,.recorder{padding:var(--pad)}
+.analysis h2 .ico,.recorder h2 .ico{color:var(--gold)}
+#verdict{display:inline-block;font-size:12px;color:var(--jade);background:#78d6b914;padding:3px 8px;border-radius:6px;white-space:nowrap}
+#verdict.review{color:var(--gold);background:#edc68017}
+#explain,#impact{font-size:14px;line-height:1.8;text-wrap:pretty;overflow-wrap:anywhere}
+#explain{margin:14px 0;color:#d2e0dc}
+#impact{padding:12px;background:#edd1940e;color:#f6d799;border-radius:9px;margin-bottom:12px;font-size:13px}
+#estimate{border-top:1px solid var(--line);padding-top:16px}
+#estimate h3{font-size:13px;color:var(--ash);font-weight:500}
+.odds{margin:12px 0 16px}
+.measure{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:baseline;margin:8px 0}
+.measure span{font-size:13px}
+.measure b{font:600 19px "Segoe UI",sans-serif}
+.track{grid-column:1/-1;height:5px;border-radius:8px;background:#ffffff13;overflow:hidden}
+.track i{display:block;background:currentColor;height:100%;border-radius:inherit}
+#delta{line-height:1.65;font-size:13px;color:var(--ash)}
+#delta b{color:var(--rice)}
+details{color:var(--ash);font-size:12px}
+summary{color:var(--ash);border-radius:4px;line-height:2.1}
+details p{padding:8px 0 0;line-height:1.75}
+.analysis details{margin-top:12px}
+#recorderGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0 12px}
+.rank{border-radius:7px;background:var(--raised);padding:7px 2px;text-align:center}
+.rank small{display:block;font-weight:500;color:var(--ash)}
+.rank strong{font-size:17px}
+.rank.level{background:#edc68014}
+.rank.level small{color:var(--gold)}
+.rank.wild small{color:var(--red)}
+.rank.none strong{color:var(--quiet)}
+.rank.none{background:#ffffff04}
+.trend{padding:16px var(--pad) 12px}
+.chartLegend{gap:14px;font-size:12px;flex-wrap:wrap}
+.chartLegend span{display:flex;align-items:center;gap:6px}
+.chartLegend i{height:2px;width:16px;background:currentColor;display:inline-block}
+.chartLegend .gold i{width:7px;height:7px;transform:rotate(45deg)}
+#plot{height:122px;position:relative;cursor:crosshair;margin-top:10px;touch-action:pan-y}
+#plot svg{overflow:visible;width:100%;height:100%}
+#plot text{fill:var(--quiet);font-size:11px}
+#plot .gridline{stroke:#9fb9b632;stroke-dasharray:3 4}
+#hover{position:absolute;top:0;background:#041010f2;padding:6px 10px;border-radius:8px;pointer-events:none;white-space:nowrap;font-size:12px}
+.chartFoot{margin-top:4px;min-height:29px}
+#jumpGain{font-size:12px;color:var(--gold);min-height:32px}
+#jumpGain svg{height:14px}
+#summary{line-height:1.8;margin-top:8px}
+footer{margin:16px 0 24px;gap:8px;flex-wrap:wrap}
+footer details{max-width:100%}
+footer .keys{display:flex;gap:6px;align-items:center}
+kbd{padding:0 6px;line-height:21px;border-radius:5px;border:1px solid var(--border);font-size:13px}
+dialog{width:min(420px,94vw);color:var(--rice);background:var(--rail);border:1px solid var(--border);border-radius:18px;padding:18px}
+dialog::backdrop{background:#020b0bc4}
+#pickerList{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:12px}
+#pickerList button{height:40px;border-radius:7px;background:var(--control)}
+#pickerList button[aria-current=true]{color:var(--night);background:var(--gold)}
+#empty{padding:48px;text-align:center}
+@media(min-width:1450px){
+  :root{--pad:24px;--gutter:20px}
+  .duel{padding:18px 0 20px}
+  #plot{height:152px}
+  .rank{padding:10px 4px}
+}
+@media(max-width:1240px){
+  :root{--pad:16px;--gutter:12px}
+  .wrap{padding:0 20px}
+  .workspace{grid-template-columns:200px minmax(0,1fr) 252px}
+  .entry{gap:4px}
+  #stats div{padding:0 16px}
+}
+@media(max-width:1080px){
+  .workspace{grid-template-columns:minmax(0,1fr) 266px;grid-template-areas:"stage notes" "list list"}
+  #turnRows{min-height:248px;display:grid;grid-template-columns:repeat(3,1fr);gap:0 8px;align-content:start}
+  .history .switch{max-width:260px}
+  .history .panelHead{padding:16px}
+  .historyFoot{display:none}
+  .history{padding-bottom:12px;contain:none}
+  #turnRows{flex:0 0 auto}
+  .mast{min-height:90px;padding:16px 0}
+}
+@media(max-width:825px){
+  .wrap{padding:0 16px}
+  .workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "notes" "list"}
+  .insights{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .crumb,#stats div:nth-child(4){display:none}
+  #turnRows{grid-template-columns:repeat(2,1fr)}
+  .top .cluster{gap:6px}
+  .mast .cluster{gap:12px}
+  .link{padding:0}
+  .keys{display:none!important}
+  .switch>*{padding:0 8px}
+  #stats div{padding:0 12px}
+  .portrait{width:44px}
+  h1{font-size:22px}
+}
+@media(max-width:620px){
+  :root{--corner:13px;--pad:14px;--gutter:12px}
+  .wrap{padding:0 10px}
+  .top .wrap{min-height:56px}
+  .brand{font-size:20px;gap:6px}
+  .mark{width:23px}
+  .top .link{font-size:12px}
+  .top .link span:last-child{display:none}
+  .top .link .ico{height:20px;margin-right:4px}
+  .top .switch>*{min-width:34px;padding:0 5px}
+  #stats{display:none}
+  .mast{padding:14px 6px;min-height:78px}
+  .mast .cluster{width:100%}
+  #subtitle{font-size:12px}
+  .mast .portrait{width:39px}
+  .headbar{padding:8px 12px;min-height:56px}
+  .turnTitle b{font-size:16px}
+  .turnTitle{gap:8px}
+  #phase{font-size:12px;padding-left:8px}
+  .pager{gap:4px}
+  #focusTurnSelect{min-width:62px;padding:0 4px;font-size:12px;gap:2px}
+  .seat{gap:4px;font-size:11px}
+  .seat b{font-size:12px}
+  .seat .portrait{width:21px}
+  .seats{gap:2px}
+  .felt{padding:16px 12px 14px}
+  .duel{grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr);padding:10px 0 12px}
+  .move .cards{height:94px}
+  .caption{font-size:13px;gap:4px}
+  .caption .ico{width:14px}
+  .moveLabel{font-size:12px}
+  #vs{font-size:13px}
+  #previous{font-size:12px;gap:5px}
+  #currentHand{min-height:78px;padding-top:14px}
+  #currentHand .card.used{transform:translateY(-6px)}
+  .cards .emptyPlay{font-size:16px;padding:8px 12px}
+  .chartLegend{gap:8px}
+  .trend .between{flex-wrap:wrap}
+  .insights{grid-template-columns:1fr}
+  #recorderGrid{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+  .rank small{font-size:11px}
+  #turnRows{grid-template-columns:1fr;min-height:304px}
+  .entry{min-height:48px}
+  .workspace{gap:10px}
+}
+@media(max-width:375px){
+  #phase,.seat .portrait,.caption .ico{display:none}
+  .brand{font-size:18px}
+  .switch>*{padding:0 4px}
+  #recorderGrid{grid-template-columns:repeat(4,1fr)}
+}
+@media(min-width:826px) and (max-height:940px){
+  .top .wrap{min-height:56px}
+  .mast{min-height:82px;padding:14px 0}
+  .headbar{min-height:54px;padding:7px var(--pad)}
+  .duel{padding:10px 0 14px}
+  .move .cards{height:clamp(108px,14vh,136px)}
+  .felt{padding:14px var(--pad) 16px}
+  #previous{margin-top:8px}
+  #currentHand{padding-top:14px;min-height:90px}
+  .trend{padding:12px var(--pad) 8px}
+  #plot{height:clamp(82px,12vh,116px)}
+  .analysis,.recorder{padding:16px}
+  #recorderGrid{margin:12px 0 8px}
+  .rank{padding:4px 2px}
+}
+@media(min-width:826px) and (max-height:790px){
+  :root{--gutter:12px}
+  .top .wrap{min-height:52px}
+  .mast{padding:10px 0;min-height:70px}
+  .mast .portrait{width:42px}
+  h1{font-size:22px}
+  .headbar{padding:5px var(--pad);min-height:50px}
+  .felt{padding:12px var(--pad) 14px}
+  .duel{padding:5px 0 10px}
+  .move .cards{height:104px;margin:2px 0}
+  .handBar{padding-top:8px}
+  #previous{margin-top:4px}
+  #currentHand{min-height:80px}
+  #plot{height:82px}
+  .panelHead{padding:14px}
+  .analysis,.recorder{padding:14px}
+  #explain{line-height:1.65;margin:10px 0}
+  #estimate{padding-top:10px}
+  .analysis details{margin-top:7px}
+  .odds{margin:5px 0 10px}
+  .rank{padding:3px 2px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .card{transition:transform 150ms cubic-bezier(.23,1,.32,1)}
+  button:enabled:active{transform:scale(.97)}
+}
+</style>
 </head>
 <body>
-  <main class="shell">
-    <header>
-      <section>
-        <h1>掼蛋复盘报告</h1>
-        <div class="meta" id="meta"></div>
-      </section>
-      <aside class="summary" id="summary"></aside>
-    </header>
-
-    <section class="stats" id="stats"></section>
-
-    <section class="focus-board">
-      <article class="focus-card">
-        <div class="focus-head">
-          <strong>视角复盘</strong>
-          <div class="focus-controls">
-            <button id="prevFocusTurn" type="button">前一手</button>
-            <select id="focusTurnSelect" aria-label="选择自己的出手"></select>
-            <button id="nextFocusTurn" type="button">后一手</button>
-          </div>
-        </div>
-        <div class="focus-body">
-          <div class="info-grid">
-            <section class="info-box">
-              <h3>上一手局面</h3>
-              <div id="previousPlay"></div>
-            </section>
-            <section class="info-box">
-              <h3>当前出牌</h3>
-              <div id="currentPlay"></div>
-            </section>
-            <section class="info-box">
-              <h3>建议出牌</h3>
-              <div id="suggestedPlay"></div>
-            </section>
-            <section class="info-box">
-              <h3>本手评价</h3>
-              <div id="focusAnalysis" class="analysis"></div>
-            </section>
-          </div>
-          <section class="info-box hand-zone">
-            <h3>当前手牌</h3>
-            <div id="currentHand"></div>
-          </section>
-        </div>
-      </article>
-      <article class="focus-card">
-        <div class="focus-head">
-          <strong>当前记牌器</strong>
-          <span class="muted">不含自己手牌</span>
-        </div>
-        <div class="recorder-grid" id="recorderGrid"></div>
-      </article>
-    </section>
-
-    <section class="panel">
-      <div class="toolbar">
-        <strong>自己的出手列表</strong>
-        <div class="legend">
-          <span class="pill good">好</span>
-          <span class="pill bad">坏</span>
-          <span class="pill unable">无法出手</span>
-        </div>
+<header class="top">
+  <div class="wrap between">
+    <div class="cluster">
+      <div class="brand">
+        <svg class="mark" viewBox="0 0 32 36" aria-hidden="true">
+          <path fill="currentColor" d="M16 1C13 6 1 12 1 20a8 8 0 0 0 13 6c-.2 3-1.6 6-4 8h12c-2.4-2-3.8-5-4-8a8 8 0 0 0 13-6C31 12 19 6 16 1"/>
+          <path fill="#142321" d="M16 8q-4 4 0 8 4-4 0-8m-6 6q0 5 5 6 0-5-5-6m12 0q0 5-5 6 0-5 5-6m-12 6q0 5 5 6 0-5-5-6m12 0q0 5-5 6 0-5 5-6"/>
+        </svg>RicePoker
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>出手</th>
-            <th>评价</th>
-            <th>实际出牌</th>
-            <th>建议</th>
-            <th>分析</th>
-          </tr>
-        </thead>
-        <tbody id="turnRows"></tbody>
-      </table>
-    </section>
-  </main>
-
-  <script id="analysis-data" type="application/json">__REPORT_JSON__</script>
-  <script>
-    const report = JSON.parse(document.getElementById("analysis-data").textContent);
-    const assetBase = (report.assetBase || "../assets/poker_cards").replace(/\/$/, "");
-    const ratingText = { good: "好", bad: "坏", unable: "无法出手" };
-    const perspectiveText = { self: "自己", partner: "对家", opponent: "对手" };
-    const focusTurns = report.focusTurns || (report.turns || []).filter(item => item.player === report.focusPlayer);
-    let focusIndex = 0;
-
-    function text(value) {
-      return value === undefined || value === null || value === "" ? "-" : String(value);
-    }
-
-    function escaped(value) {
-      const span = document.createElement("span");
-      span.textContent = text(value);
-      return span.innerHTML.replace(/"/g, "&quot;");
-    }
-
-    function cardsHtml(cards) {
-      const list = Array.isArray(cards) ? cards : [];
-      if (!list.length) return '<span class="muted">PASS</span>';
-      return '<div class="cards">' + list.map(card => {
-        const code = text(card);
-        const src = `${assetBase}/${encodeURIComponent(code)}.jpg`;
-        return `<span class="card"><img class="card-img" src="${escaped(src)}" alt="${escaped(code)}" title="${escaped(code)}"></span>`;
-      }).join("") + "</div>";
-    }
-
-    function playHtml(play) {
-      if (!play) return '<span class="muted">无</span>';
-      const action = play.action === "pass" ? "PASS" : text(play.declaredType || play.type || "");
-      return `<div class="muted">${escaped(action)}</div>${cardsHtml(play.cards || [])}`;
-    }
-
-    function recorderHtml(rows) {
-      const list = Array.isArray(rows) ? rows : [];
-      return list.map(row => {
-        const cls = row.isHeartLevel ? "heart" : (row.isLevel ? "level" : "");
-        return `<div class="recorder-cell ${cls}"><span>${escaped(row.label)}</span><span>${escaped(row.count)}</span></div>`;
-      }).join("");
-    }
-
-    function renderMeta() {
-      const provider = report.analysisProvider || {};
-      const qualityCheck = report.qualityCheck || {};
-      const fixedCount = Array.isArray(qualityCheck.fixed) ? qualityCheck.fixed.length : 0;
-      const meta = [
-        `视角：${text(report.focusPlayer)}`,
-        `队伍：${text(report.focusTeam)}`,
-        `当前级牌：${text(report.levelRank)}`,
-        `借风：${report.ruleset === "immediate" ? "立即借风" : "全过后借风"}${report.rulesetInferred ? "（旧谱推断）" : ""}`,
-        `分析：${text(provider.model || provider.type)}`,
-        `自检：${qualityCheck.ok ? "通过" : `修正${fixedCount}处`}`
-      ];
-      document.getElementById("meta").replaceChildren(...meta.map(item => {
-        const span = document.createElement("span");
-        span.textContent = item;
-        return span;
-      }));
-      document.getElementById("summary").textContent = text(report.summary);
-    }
-
-    function statCard(label, value, cls) {
-      return `<article class="stat"><div class="label">${label}</div><div class="value ${cls || ""}">${escaped(value)}</div></article>`;
-    }
-
-    function renderStats() {
-      const focusStats = report.focusStats || report.stats || {};
-      document.getElementById("stats").innerHTML = [
-        statCard("出手", focusStats.total || 0),
-        statCard("好", focusStats.good || 0, "good"),
-        statCard("需复盘", focusStats.bad || 0, "bad"),
-        statCard("无法出手", focusStats.unable || 0, "unable")
-      ].join("");
-    }
-
-    function renderFocusSelect() {
-      const select = document.getElementById("focusTurnSelect");
-      select.innerHTML = focusTurns.map((item, index) => {
-        const label = `第${index + 1}手 / 全局第${item.turn}手 / ${ratingText[item.rating] || item.rating}`;
-        return `<option value="${index}">${escaped(label)}</option>`;
-      }).join("");
-      select.disabled = focusTurns.length === 0;
-      select.addEventListener("change", event => {
-        focusIndex = Number(event.target.value || 0);
-        renderFocusDetail();
-      });
-      document.getElementById("prevFocusTurn").addEventListener("click", () => {
-        focusIndex = Math.max(0, focusIndex - 1);
-        renderFocusDetail();
-      });
-      document.getElementById("nextFocusTurn").addEventListener("click", () => {
-        focusIndex = Math.min(focusTurns.length - 1, focusIndex + 1);
-        renderFocusDetail();
-      });
-    }
-
-    function renderFocusDetail() {
-      const item = focusTurns[focusIndex];
-      const prevButton = document.getElementById("prevFocusTurn");
-      const nextButton = document.getElementById("nextFocusTurn");
-      prevButton.disabled = focusIndex <= 0;
-      nextButton.disabled = focusIndex >= focusTurns.length - 1 || focusTurns.length === 0;
-      document.getElementById("focusTurnSelect").value = String(focusIndex);
-      if (!item) {
-        document.getElementById("previousPlay").innerHTML = '<span class="muted">没有自己的出手</span>';
-        document.getElementById("currentPlay").innerHTML = "";
-        document.getElementById("suggestedPlay").innerHTML = "";
-        document.getElementById("focusAnalysis").textContent = "";
-        document.getElementById("currentHand").innerHTML = "";
-        document.getElementById("recorderGrid").innerHTML = "";
-        return;
+      <span class="crumb">对局复盘</span>
+    </div>
+    <div class="cluster">
+      <a id="back" class="link" href="index.html" aria-label="返回同牌对照" title="返回同牌对照" hidden><span data-icon="compare"></span><span>同牌对照</span></a>
+      <nav class="switch" id="seatsNav" aria-label="切换复盘座位" hidden></nav>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="mast between">
+    <div class="cluster"><div id="avatar"></div><div>
+      <div class="flex"><h1 id="title">掼蛋复盘报告</h1><span id="result" hidden></span></div>
+      <div id="subtitle"></div>
+    </div></div>
+    <div id="stats"></div>
+  </div>
+  <p class="panel" id="empty" hidden>本座尚未行动，暂无回合可复盘。</p>
+  <div class="workspace" id="workspace">
+    <aside class="panel history" aria-label="自己的出手列表">
+      <div class="panelHead between"><h2 class="flex"><span data-icon="history"></span>出手记录</h2><small id="listCount"></small></div>
+      <div class="switch"><button id="all" aria-pressed="true">全部</button><button id="important" aria-pressed="false">重点</button></div>
+      <div id="turnRows"></div>
+      <div class="historyFoot flex"><i class="spot"></i>重点回合</div>
+    </aside>
+    <div class="stage">
+      <section class="board panel" aria-label="本手牌局">
+        <div class="headbar between">
+          <div class="turnTitle flex" aria-live="polite"><b id="turnNo"></b><span id="phase"></span></div>
+          <div class="pager">
+            <button id="prevFocusTurn" title="前一手（←）" aria-label="前一手" data-icon="prev"></button>
+            <button id="focusTurnSelect" aria-haspopup="dialog" aria-label="跳到本座其他回合"><span id="currentIdx"></span><span data-icon="down"></span></button>
+            <button id="nextFocusTurn" title="后一手（→）" aria-label="后一手" data-icon="next"></button>
+          </div>
+        </div>
+        <div class="felt">
+          <div id="seats" class="seats"></div>
+          <div id="previous" class="flex"></div>
+          <div class="duel">
+            <div class="move">
+              <div class="caption"><span data-icon="cards"></span>实战出牌</div>
+              <div id="currentPlay" class="cards"></div><div id="playedLabel" class="moveLabel"></div>
+            </div>
+            <div id="vs" aria-hidden="true">vs</div>
+            <div class="move">
+              <div class="caption" id="altCaption"><span data-icon="spark"></span><span id="choiceTitle"></span></div>
+              <div id="suggestedPlay" class="cards"></div><div id="choiceLabel" class="moveLabel"></div>
+            </div>
+          </div>
+          <div class="handBar between">
+            <div class="flex"><h3>出牌前手牌</h3><small id="handSize"></small></div>
+            <small id="legend">实战选牌</small>
+          </div>
+          <div class="cards" id="currentHand"></div>
+        </div>
+      </section>
+      <section class="panel trend" id="trend" hidden>
+        <div class="between">
+          <h2>本队胜率走势</h2>
+          <div class="chartLegend flex"><span class="jade"><i></i>实战模拟</span><span class="gold"><i></i>备选模拟</span></div>
+        </div>
+        <div id="plot" role="slider" tabindex="0" aria-label="模拟胜率，使用左右键切换手数">
+          <svg id="chart" aria-hidden="true"></svg><div id="hover" hidden></div>
+        </div>
+        <div class="between chartFoot"><small id="method"></small><button class="flex" id="jumpGain"></button></div>
+      </section>
+      <section class="panel trend" id="overview" hidden><h2>本座概览</h2><p class="muted" id="summary"></p></section>
+    </div>
+    <aside class="insights">
+      <section class="panel analysis">
+        <div class="between"><h2 class="flex"><span data-icon="bulb"></span>决策分析</h2><span id="verdict"></span></div>
+        <p id="explain"></p>
+        <div id="impact" hidden></div>
+        <div id="estimate" hidden>
+          <div class="between"><h3>分支胜率</h3><small id="sampleSize"></small></div>
+          <div id="odds" class="odds"></div><div id="delta"></div>
+          <details><summary>模拟如何计算</summary>
+            <p>保留本座手牌和已出牌，按各座余牌数随机分配未见牌。两种动作使用相同样本，此后由本地规则策略续打到终局。净升级按本队升级为正、对方升级为负计算。</p>
+            <p>各手独立抽样，未根据其他玩家的打法推测牌力。小样本可能波动，曲线只比较当手的模拟结果。金色标记对应各手的备选动作。</p>
+          </details>
+        </div>
+        <details id="ruleNote"><summary>查看规则参考</summary><p id="ruleText"></p></details>
+      </section>
+      <section class="panel recorder">
+        <div class="between"><h2 class="flex"><span data-icon="grid"></span>记牌器</h2><small>不含本座手牌</small></div>
+        <div id="recorderGrid"></div>
+        <small id="wildNote"></small>
+      </section>
+    </aside>
+  </div>
+  <footer class="between">
+    <details><summary>复盘信息与评分说明</summary><p id="meta"></p><p id="detailSummary"></p></details>
+    <small class="keys"><kbd>←</kbd><kbd>→</kbd> 切换出手　<kbd>J</kbd> 下一处重点</small>
+  </footer>
+</main>
+<dialog id="picker" aria-label="按全局手数跳转">
+  <div class="between"><h2>跳至全局手数</h2><button class="key" id="close" aria-label="关闭" data-icon="close"></button></div>
+  <div id="pickerList"></div>
+</dialog>
+<script id="analysis-data" type="application/json">__REPORT_JSON__</script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const text = (id,value) => get(id).textContent=value;
+function add(parent,tag,value="",cls="") {
+  const el=document.createElement(tag);
+  el.className=cls;
+  el.textContent=value;
+  parent.append(el);
+  return el;
+}
+const glyphs={
+  compare:"M3 4h7v16H3z M14 4h7v16h-7z",
+  history:"M3 12a9 9 0 1 1 2 6 M3 5v7h6 M12 7v5l3 2",
+  prev:"m15 6-6 6 6 6",next:"m9 6 6 6-6 6",down:"m6 9 6 6 6-6",close:"M6 6l12 12M6 18 18 6",
+  cards:"M9 6h11v15H9z M6 17 2 5l11-3 1 2 M14.5 10l2.5 3.5-2.5 3.5-2.5-3.5Z",
+  spark:"M10 3c1 7 2 8 8 9-6 1-7 2-8 9-1-7-2-8-8-9 6-1 7-2 8-9ZM19 2v6M16 5h6",
+  bulb:"M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8zM10 21h4M12 17v-6m-2-2 2 2 2-2",
+  grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"
+};
+for(const el of document.querySelectorAll("[data-icon]")){
+  el.innerHTML='<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="'+glyphs[el.dataset.icon]+'"/></svg>';
+}
+const report=JSON.parse(get("analysis-data").textContent);
+const turns=report.focusTurns||[], focus=report.focusPlayer;
+const seat=uid=>(report.seatNames||{})[uid]||uid;
+const comparison=report.comparison;
+const assetBase=report.assetBase||"../assets/poker_cards";
+const kind=p=>p?.action==="pass"?"过牌":(report.typeNames||{})[p?.declaredType||p?.analysis?.kind||p?.type]||"出牌";
+const ranks={H:"♥",D:"♦",S:"♠",C:"♣"};
+const face=c=>c==="SJ"?"小王":c==="BJ"?"大王":ranks[c.slice(-1)]+c.slice(0,-1);
+const cardsOf=p=>p?.cards||[];
+const marked=t=>t.skippedFinish||(t.rating==="bad"&&t.legalCount>1);
+const pct=(n,total)=>(100*n/total).toFixed(1).replace(/\.0$/,"")+"%";
+const points=r=>100*(r.alternative.wins-r.actual.wins)/r.samples;
+const signed=n=>(n>0?"+":"")+Number(n.toFixed(2));
+const highlights=turns.filter(marked);
+const simulated=turns.length>0&&turns.every(t=>t.rollout?.samples);
+let index=0, onlyHighlights=false;
+const summary=report.summary||"";
+function portrait(parent,uid){
+  const pos={"南家":[1102,171],"东家":[465,596],"北家":[780,1008],"西家":[145,177]};
+  const [x,y]=pos[seat(uid)]||[1102,171];
+  const box=add(parent,"span","","portrait");
+  const img=add(box,"img");
+  img.alt="";
+  img.style.left=(116-x)*100/232+"%";
+  img.style.top=(116-y)*100/232+"%";
+  img.onerror=()=>box.hidden=true;
+  img.src=assetBase+"/../rice_court/court.png";
+}
+function header(){
+  const r=report.result||{}, d=report.decisions||{};
+  const name=seat(focus), mode=comparison?.title||"掼蛋对局";
+  portrait(get("avatar"),focus);
+  text("title",name+"复盘");
+  document.title=mode+" · "+name+"复盘";
+  text("subtitle",[mode,report.focusTeam+" 队","打 "+report.levelRank].join("　·　"));
+  const place=(r.finishOrder||[]).indexOf(focus);
+  if(place>=0){
+    get("result").hidden=false;
+    text("result",["头游","二游","三游","末游"][place]+" · "+(r.winnerTeam===report.focusTeam?"胜":"负"));
+  }
+  if(comparison){
+    get("back").hidden=false;
+    if(["scorenet","random"].includes(comparison.policy)){
+      get("seatsNav").hidden=false;
+      for(const uid of Object.keys(report.seatNames)){
+        const link=add(get("seatsNav"),"a",seat(uid).replace("家",""));
+        link.href=comparison.policy+"-"+encodeURIComponent(uid)+".html";
+        link.title=seat(uid)+"复盘";
+        link.setAttribute("aria-current",String(uid===focus));
       }
-      const snapshot = item.snapshot || {};
-      document.getElementById("previousPlay").innerHTML = playHtml(snapshot.previousPlay);
-      document.getElementById("currentPlay").innerHTML = playHtml(snapshot.currentPlay || item.actual);
-      document.getElementById("suggestedPlay").innerHTML = item.rating === "bad"
-        ? playHtml(snapshot.suggestedPlay || item.suggested)
-        : '<span class="muted">无需替换</span>';
-      const pill = document.createElement("span");
-      pill.className = "pill " + item.rating;
-      pill.textContent = ratingText[item.rating] || item.rating;
-      document.getElementById("focusAnalysis").replaceChildren(pill, " " + text(item.analysis));
-      document.getElementById("currentHand").innerHTML = cardsHtml(snapshot.hand || []);
-      document.getElementById("recorderGrid").innerHTML = recorderHtml(snapshot.recorder && snapshot.recorder.ranks);
-      document.querySelectorAll("[data-focus-index]").forEach(row => {
-        row.querySelector(".analysis").textContent = text(focusTurns[row.dataset.focusIndex].analysis);
-        row.classList.toggle("selected", Number(row.dataset.focusIndex) === focusIndex);
-      });
     }
-
-    function renderRows() {
-      const rows = focusTurns.map((item, index) => {
-        const suggested = item.rating === "bad" ? cardsHtml(item.suggested && item.suggested.cards) : '<span class="muted">-</span>';
-        return `<tr data-focus-index="${index}">
-          <td>第${index + 1}手 / 全局第${escaped(item.turn)}手</td>
-          <td><span class="pill ${escaped(item.rating)}">${escaped(ratingText[item.rating] || item.rating)}</span></td>
-          <td>${cardsHtml(item.cards)}</td>
-          <td>${suggested}</td>
-          <td class="analysis"></td>
-        </tr>`;
-      });
-      document.getElementById("turnRows").innerHTML = rows.join("");
-      document.querySelectorAll("[data-focus-index]").forEach(row => {
-        row.querySelector(".analysis").textContent = text(focusTurns[row.dataset.focusIndex].analysis);
-        row.addEventListener("click", () => {
-          focusIndex = Number(row.dataset.focusIndex || 0);
-          renderFocusDetail();
-          document.querySelector(".focus-board").scrollIntoView({ behavior: "smooth", block: "start" });
-        });
-      });
+  }
+  for(const [label,n] of [["总行动",turns.length],["可选决策",d.choices],["重点回合",highlights.length],["只能过牌",d.forcedPass]]){
+    const box=add(get("stats"),"div");
+    add(box,"b",n??"—",label==="重点回合"?"gold":"");
+    add(box,"small",label);
+  }
+  const llm=report.analysisProvider?.type==="llm";
+  const scoring=llm?"由模型复核回看标记。":"规则分与最高分相差超过 20 分时建议回看。";
+  const rules=report.ruleset==="immediate"?"立即借风":"全过后借风";
+  text("meta",[report.gameId,focus,rules+(report.rulesetInferred?"（旧谱推断）":""),
+    report.analysisProvider?.model||"本地规则","自检修正 "+(report.qualityCheck?.fixed?.length||0)+" 处"].join("　·　")+"。"+scoring+"能走未走也标作重点。");
+  text("detailSummary",summary+" 主动过牌 "+(d.optionalPass||0)+" 次，可接牌 "+(d.canRespond||0)+" 次。");
+  text("summary",summary);
+  text("important","重点 "+highlights.length);
+  get("important").disabled=!highlights.length;
+  text("all","全部 "+turns.length);
+  text("wildNote","红桃 "+report.levelRank+" 已计入级牌总数");
+  get("trend").hidden=!simulated;
+  get("overview").hidden=!!simulated;
+  if(simulated){
+    text("method","每手 "+turns[0].rollout.samples+" 组 · 规则续局");
+    let best=-1;
+    turns.forEach((t,i)=>{
+      const r=t.rollout;
+      if(r.alternative&&points(r)>0&&(best<0||points(r)>points(turns[best].rollout)))best=i;
+    });
+    get("jumpGain").hidden=best<0;
+    if(best>=0){
+      text("jumpGain","最大模拟提升 · 第 "+turns[best].turn+" 手 ↗");
+      get("jumpGain").onclick=()=>go(best);
     }
-
-    renderMeta();
-    renderStats();
-    renderFocusSelect();
+  }
+}
+function renderRows(){
+  const rows=get("turnRows");
+  rows.replaceChildren();
+  text("listCount",(onlyHighlights?highlights:turns).length+" 手");
+  get("all").setAttribute("aria-pressed",String(!onlyHighlights));
+  get("important").setAttribute("aria-pressed",String(onlyHighlights));
+  turns.forEach((t,i)=>{
+    if(onlyHighlights&&!marked(t))return;
+    const b=add(rows,"button","","entry"+(t.onlyPass?" forced":""));
+    b.dataset.index=i;
+    b.onclick=()=>{
+      go(i);
+      if(window.matchMedia("(max-width:1080px)").matches)document.querySelector(".board").scrollIntoView({block:"start"});
+    };
+    add(b,"span",String(t.turn).padStart(2,"0"),"num");
+    const content=add(b,"span");
+    const label=t.onlyPass?"只能过牌":t.action==="pass"?"主动过牌":kind(t);
+    add(content,"b",label);
+    if(t.cards.length){
+      const line=add(content,"small");
+      for(const c of t.cards){
+        const elem=add(line,"span",face(c)+" ");
+        if(/[HD]$/.test(c)||c==="BJ")elem.style.color="var(--red)";
+      }
+    }else add(content,"small",t.skippedFinish?"可以一手走完":t.partnerAhead?"搭档在前":"跟牌回合");
+    if(marked(t))add(b,"i","","spot");
+    b.title="第 "+t.turn+" 手 · "+label+" "+t.cards.map(face).join(" ");
+  });
+}
+function selectRow(){
+  for(const b of get("turnRows").children){
+    const active=Number(b.dataset.index)===index;
+    b.setAttribute("aria-current",String(active));
+    if(active){
+      const box=b.parentElement, r=b.getBoundingClientRect(), a=box.getBoundingClientRect();
+      if(r.top<a.top||r.bottom>a.bottom)box.scrollTop+=r.top-a.top-box.clientHeight/2+r.height/2;
+    }
+  }
+}
+function cardGroup(box,cards,limit,markedCards=[]){
+  const picked=markedCards.slice();
+  const w=box.clientWidth||300;
+  const size=Math.min(limit,w/(1+.28*(cards.length-1)));
+  const step=cards.length<2?size:Math.min(size+4,(w-size-2)/(cards.length-1),size*.69);
+  box.style.setProperty("--width",size+"px");
+  box.style.setProperty("--overlap",(step-size)+"px");
+  for(const code of cards){
+    const chosen=picked.indexOf(code);
+    const el=add(box,"span","","card"+(chosen>=0?" used":""));
+    if(chosen>=0)picked.splice(chosen,1);
+    el.innerHTML='<img class="card-img" alt="">';
+    const img=el.firstChild;
+    img.alt=img.title=face(code);
+    img.onerror=()=>{el.textContent=face(code);};
+    img.src=assetBase+"/"+encodeURIComponent(code)+".jpg";
+  }
+}
+function drawMove(id,caption,p,size){
+  const box=get(id);
+  box.replaceChildren();
+  const cards=cardsOf(p);
+  if(cards.length)cardGroup(box,cards,Math.min(97,(box.clientHeight-8)*.707));
+  else add(box,"span",p?"过牌":"—","emptyPlay");
+  const foot=get(caption);
+  foot.replaceChildren();
+  if(!p){foot.textContent="无其他合法动作";return;}
+  add(foot,"b",kind(p));
+  foot.append(" · 剩 "+(size-cards.length)+" 张");
+}
+function drawCards(t,other){
+  const hand=t.snapshot.hand;
+  drawMove("currentPlay","playedLabel",t.actual,hand.length);
+  drawMove("suggestedPlay","choiceLabel",other,hand.length);
+  text("handSize",hand.length+" 张");
+  const used=(t.cards.length?t.cards:cardsOf(other)).slice();
+  get("legend").hidden=!used.length;
+  text("legend",t.cards.length?"实战选牌":"备选牌");
+  const holder=get("currentHand");
+  holder.replaceChildren();
+  holder.classList.remove("two");
+  const max=Math.max(10,Math.floor((holder.clientWidth-38)/15));
+  if(hand.length>max){
+    holder.classList.add("two");
+    const mid=Math.ceil(hand.length/2);
+    for(const cards of [hand.slice(0,mid),hand.slice(mid)]){
+      const group=add(holder,"div","","cards");
+      cardGroup(group,cards,54,used);
+      for(const card of cards){
+        const i=used.indexOf(card);
+        if(i>=0)used.splice(i,1);
+      }
+    }
+  }else {
+    const maxWidth=window.matchMedia("(min-width:826px) and (max-height:790px)").matches?52:64;
+    cardGroup(holder,hand,Math.min(maxWidth,holder.clientWidth*.14),used);
+  }
+}
+function showTable(t){
+  const s=t.snapshot, prev=s.previousPlay;
+  text("turnNo","第 "+t.turn+" 手");
+  text("phase",!prev?"首出":t.onlyPass?"只能过牌":t.partnerAhead?"搭档在前":"跟牌");
+  text("currentIdx",(index+1)+" / "+turns.length);
+  const seats=get("seats");
+  seats.replaceChildren();
+  for(const [uid,n] of Object.entries(s.remainingCounts)){
+    const box=add(seats,"div","","seat"+(uid===focus?" self":""));
+    portrait(box,uid);
+    add(box,"span",seat(uid));
+    const position=s.finishOrder.indexOf(uid);
+    add(box,"b",position<0?n+" 张":["头游","二游","三游"][position]);
+  }
+  const table=get("previous");
+  table.replaceChildren();
+  add(table,"span",prev?seat(prev.player)+" · "+kind(prev):"本轮首出");
+  if(prev)add(table,"strong",prev.cards.map(face).join(" "));
+  add(table,"span","· "+t.legalCount+" 个合法动作");
+  const grid=get("recorderGrid");
+  grid.replaceChildren();
+  for(const r of s.recorder.ranks){
+    const c=add(grid,"div","","rank"+(r.isHeartLevel?" wild":r.isLevel?" level":"")+(r.count?"":" none"));
+    add(c,"small",r.isHeartLevel?"♥"+report.levelRank:r.label);
+    add(c,"strong",r.count);
+    c.title=r.label+" 剩余 "+r.count+" 张";
+  }
+}
+function compareMove(t){
+  if(t.rollout)return t.rollout.move;
+  if(t.shadow)return t.shadow;
+  if(t.legalCount<2)return null;
+  return t.rating==="bad"?t.suggested:t.alternatives[0]?.play||t.suggested;
+}
+function analysis(t,other){
+  const r=t.rollout;
+  const title=r?.source||(t.shadow?"ScoreNet":t.rating==="bad"?"规则":"规则备选");
+  text("choiceTitle",!other?"唯一动作":title==="ScoreNet"?"ScoreNet 建议":title==="规则"?"规则建议":"规则备选");
+  text("verdict",t.skippedFinish?"能走未走":t.legalCount===1?"唯一动作":marked(t)?"建议回看":"常规选择");
+  get("verdict").classList.toggle("review",marked(t));
+  const info=[];
+  if(t.shadow&&other){
+    if(t.skippedFinish)info.push("手牌可以一次出完，实战选择了"+kind(t)+"。");
+    else if(t.partnerAhead)info.push("搭档的牌暂时最大，实战选择"+(t.action==="pass"?"让牌。":"接过牌权。"));
+    else info.push("实战"+(t.action==="pass"?"过牌":"打出"+kind(t)+"，用掉 "+t.cards.length+" 张牌")+"。");
+    const same=kind(t.shadow)===kind(t)&&cardsOf(t.shadow).slice().sort().join()===t.cards.slice().sort().join();
+    if(same)info.push("ScoreNet 与实战选择相同。");
+    else if(!t.skippedFinish){
+      info.push("ScoreNet 选择"+kind(t.shadow)+"。");
+      const wild=p=>cardsOf(p).filter(c=>c===report.levelRank+"H").length;
+      if(wild(t)>wild(t.shadow))info.push("这样可以多保留 "+(wild(t)-wild(t.shadow))+" 张红桃级牌。");
+    }
+  }
+  text("explain",info.join("")||t.analysis);
+  text("impact",t.impact||"");
+  get("impact").hidden=!t.impact;
+  get("ruleNote").hidden=!info.length;
+  text("ruleText",t.analysis);
+  get("estimate").hidden=!r;
+  if(!r)return;
+  text("sampleSize","每手 "+r.samples+" 组");
+  const odds=get("odds");
+  odds.replaceChildren();
+  function measure(stat,label,color){
+    const line=add(odds,"div","","measure");
+    add(line,"span",label+" · "+stat.wins+" 胜");
+    add(line,"b",pct(stat.wins,r.samples),color);
+    add(add(line,"div","","track"),"i","",color).style.width=pct(stat.wins,r.samples);
+  }
+  measure(r.actual,"实战","jade");
+  const output=get("delta");
+  output.replaceChildren();
+  if(!r.alternative){output.textContent="本手仅有一个合法动作。";return;}
+  measure(r.alternative,"备选","gold");
+  const gap=points(r);
+  const levels=(r.alternative.netLevels-r.actual.netLevels)/r.samples;
+  output.append("换成备选，模拟胜率");
+  add(output,"b",gap===0?"持平":(gap>0?"高 ":"低 ")+Number(Math.abs(gap).toFixed(1))+" 个百分点");
+  output.append("，平均净升级差 "+signed(levels)+" 级。");
+}
+function chart(){
+  if(!simulated)return;
+  const plot=get("plot"), svg=get("chart"), width=plot.clientWidth, height=plot.clientHeight;
+  const x=i=>turns.length===1?width/2:36+(width-50)*i/(turns.length-1);
+  const y=value=>8+(height-31)*(1-value);
+  const rate=(i,key)=>turns[i].rollout[key].wins/turns[i].rollout.samples;
+  const bottom=y(0);
+  const path=turns.map((_,i)=>(i?"L":"M")+x(i)+" "+y(rate(i,"actual"))).join(" ");
+  let content='<defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="#50c69f" stop-opacity=".3"/><stop offset="1" stop-color="#50c69f" stop-opacity="0"/></linearGradient></defs>';
+  for(const n of [0,50,100]){
+    content+=`<path class="gridline" d="M36 ${y(n/100)}H${width-14}"/><text x="0" y="${y(n/100)+4}">${n}%</text>`;
+  }
+  const count=Math.min(turns.length,Math.max(2,Math.floor(width/68)));
+  for(let j=0;j<count;j++){
+    const i=Math.round(j*(turns.length-1)/Math.max(count-1,1));
+    content+=`<text x="${x(i)}" y="${height-3}" text-anchor="middle">${Number(turns[i].turn)}</text>`;
+  }
+  content+=`<path d="${path} L${x(turns.length-1)} ${bottom} L${x(0)} ${bottom}Z" fill="url(#shade)"/>
+    <path d="${path}" fill="none" stroke="var(--jade)" stroke-width="2" stroke-linejoin="round"/>
+    <path stroke="#ebeed288" stroke-dasharray="3 3" d="M${x(index)} 4V${bottom}"/>`;
+  turns.forEach((t,i)=>{
+    if(t.rollout.alternative){
+      content+=`<path fill="var(--gold)" stroke="#19292b" d="M${x(i)} ${y(rate(i,"alternative"))-5}l5 5 -5 5 -5 -5Z"/>`;
+    }
+  });
+  content+=`<circle cx="${x(index)}" cy="${y(rate(index,"actual"))}" r="4.6" fill="var(--jade)" stroke="#ecfffa" stroke-width="1.8"/>`;
+  svg.innerHTML=content;
+  plot.setAttribute("aria-valuemin","1");
+  plot.setAttribute("aria-valuemax",turns.length);
+  plot.setAttribute("aria-valuenow",index+1);
+  plot.setAttribute("aria-valuetext","第 "+turns[index].turn+" 手，模拟胜率 "+pct(rate(index,"actual"),1));
+  function locate(e){
+    const dx=e.clientX-plot.getBoundingClientRect().left-36;
+    return Math.min(turns.length-1,Math.max(0,Math.round(dx*(turns.length-1)/(width-50))));
+  }
+  const hover=get("hover");
+  hover.hidden=true;
+  plot.onpointermove=e=>{
+    const i=locate(e),t=turns[i];
+    hover.textContent="第 "+t.turn+" 手 · 实战 "+pct(rate(i,"actual"),1)+(t.rollout.alternative?" · 备选 "+pct(rate(i,"alternative"),1):"");
+    hover.hidden=false;
+    hover.style.left=Math.max(0,Math.min(x(i)-hover.offsetWidth/2,width-hover.offsetWidth))+"px";
+  };
+  plot.onpointerleave=()=>hover.hidden=true;
+  plot.onclick=e=>go(locate(e));
+}
+function render(){
+  const t=turns[index], other=compareMove(t);
+  get("prevFocusTurn").disabled=index===0;
+  get("nextFocusTurn").disabled=index===turns.length-1;
+  if(onlyHighlights&&!marked(t)){onlyHighlights=false;renderRows();}
+  showTable(t);
+  drawCards(t,other);
+  analysis(t,other);
+  selectRow();
+  chart();
+}
+function go(i){
+  if(i<0||i>=turns.length)return;
+  index=i;
+  const hash="#turn-"+turns[index].turn;
+  if(location.hash!==hash){
+    try{history.replaceState(null,"",hash);}catch{location.hash=hash;}
+  }
+  render();
+}
+function loadHash(){
+  const i=turns.findIndex(t=>"#turn-"+t.turn===location.hash);
+  index=i<0?0:i;
+  render();
+}
+function init(){
+  header();
+  if(!turns.length){get("workspace").hidden=true;get("empty").hidden=false;return;}
+  renderRows();
+  loadHash();
+  window.addEventListener("hashchange",loadHash);
+  get("prevFocusTurn").onclick=()=>go(index-1);
+  get("nextFocusTurn").onclick=()=>go(index+1);
+  get("all").onclick=()=>{onlyHighlights=false;renderRows();selectRow();};
+  get("important").onclick=()=>{
+    onlyHighlights=true;
     renderRows();
-    renderFocusDetail();
-  </script>
+    go(marked(turns[index])?index:turns.findIndex(marked));
+  };
+  const picker=get("picker");
+  get("close").onclick=()=>picker.close();
+  get("focusTurnSelect").onclick=()=>{
+    const list=get("pickerList");
+    list.replaceChildren();
+    turns.forEach((t,i)=>{
+      const b=add(list,"button",t.turn,marked(t)?"gold":"");
+      b.setAttribute("aria-current",String(i===index));
+      b.onclick=()=>{picker.close();go(i);};
+    });
+    picker.showModal();
+    list.children[index].focus();
+  };
+  document.addEventListener("keydown",e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||picker.open)return;
+    if(e.key==="ArrowLeft")go(index-1);
+    else if(e.key==="ArrowRight")go(index+1);
+    else if(e.key.toLowerCase()==="j"&&highlights.length){
+      const next=turns.findIndex((t,i)=>i>index&&marked(t));
+      go(next<0?turns.findIndex(marked):next);
+    }else return;
+    e.preventDefault();
+  });
+  const observer=new ResizeObserver(()=>{
+    drawCards(turns[index],compareMove(turns[index]));
+    chart();
+    selectRow();
+  });
+  observer.observe(get("workspace"));
+}
+init();
+</script>
 </body>
 </html>

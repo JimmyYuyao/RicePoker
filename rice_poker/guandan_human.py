@@ -18,6 +18,42 @@ HUMAN = PLAYERS[0]["uid"]
 NAMES = dict(zip((p["uid"] for p in PLAYERS), ("你", "东家", "搭档", "西家")))
 
 
+def local_scene(referee: GuandanReferee, hand_no: int, state: dict) -> dict:
+    """Enrich the acting seat's view with the public features used by ScoreNet."""
+    scene = scene_for_turn(referee, hand_no)
+    scene["mode"] = referee.game_data["mode"]
+    scene["playedCards"] = state["playedCards"]
+    scene["tableAnalysis"] = (state["currentTrick"] or {}).get("analysis")
+    # Only public actions within the still-open trick are relevant to the pass flags.
+    latest = {}
+    if state["currentTrick"]:
+        for row in reversed(referee.game_data["rounds"]):
+            if row["trickIndex"] != state["trickIndex"]:
+                break
+            latest.setdefault(row["player"], row["action"])
+    scene["passed"] = [uid for uid, action in latest.items() if action == "pass"]
+    return scene
+
+
+def apply_candidate(referee: GuandanReferee, scene: dict, index: int, source: str) -> None:
+    legal = scene["legalCandidates"]
+    if type(index) is not int or not 0 <= index < len(legal):
+        raise GuandanRuleError("候选编号无效")
+    play = legal[index]
+    row = {
+        "turn": scene["turn"], "player": scene["agentUid"],
+        "action": play["action"], "cards": list(play["cards"]),
+        "remainCount": len(scene["hand"]) - len(play["cards"]), "decisionSource": source,
+    }
+    if play["action"] == "play":
+        row["declaredType"] = play["analysis"]["kind"]
+    checked = referee.apply(row)
+    if not checked["accepted"]:
+        raise GuandanRuleError(str(checked["errors"]))
+    row["trickIndex"] = checked["trickIndex"]
+    referee.game_data["rounds"].append(row)
+
+
 class HumanMatch:
     def __init__(self, seed: str | None = None):
         self.seed = seed or secrets.token_hex(12)
@@ -66,18 +102,7 @@ class HumanMatch:
         if self.referee.finished:
             self.result = verified_result(self.referee)
             return
-        self.scene = scene_for_turn(self.referee, self.hand_no)
-        self.scene["mode"] = self.game["mode"]
-        self.scene["playedCards"] = self.state["playedCards"]
-        self.scene["tableAnalysis"] = (self.state["currentTrick"] or {}).get("analysis")
-        # Only public actions within the still-open trick are relevant to the pass flags.
-        latest = {}
-        if self.state["currentTrick"]:
-            for row in reversed(self.game["rounds"]):
-                if row["trickIndex"] != self.state["trickIndex"]:
-                    break
-                latest.setdefault(row["player"], row["action"])
-        self.scene["passed"] = [uid for uid, action in latest.items() if action == "pass"]
+        self.scene = local_scene(self.referee, self.hand_no, self.state)
         for index, play in enumerate(self.scene["legalCandidates"]):
             key = tuple(sorted(play["cards"]))
             self.options.setdefault(key, []).append(index)
@@ -130,22 +155,7 @@ class HumanMatch:
             self._commit(index, "scorenet")
 
     def _commit(self, index: int, source: str) -> None:
-        legal = self.scene["legalCandidates"]
-        if type(index) is not int or not 0 <= index < len(legal):
-            raise GuandanRuleError("候选编号无效")
-        play = legal[index]
-        row = {
-            "turn": self.scene["turn"], "player": self.scene["agentUid"],
-            "action": play["action"], "cards": list(play["cards"]),
-            "remainCount": len(self.scene["hand"]) - len(play["cards"]), "decisionSource": source,
-        }
-        if play["action"] == "play":
-            row["declaredType"] = play["analysis"]["kind"]
-        checked = self.referee.apply(row)
-        if not checked["accepted"]:
-            raise GuandanRuleError(str(checked["errors"]))
-        row["trickIndex"] = checked["trickIndex"]
-        self.game["rounds"].append(row)
+        apply_candidate(self.referee, self.scene, index, source)
         self._prepare_turn()
 
     def save(self, directory: Path) -> Path:

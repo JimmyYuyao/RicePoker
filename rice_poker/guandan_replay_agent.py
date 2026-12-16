@@ -19,7 +19,8 @@ from .guandan_agent import (
     ranked_candidates,
 )
 from .guandan_llm_match import legal_candidates_for_scene, previous_from_trick
-from .guandan_referee import RANKS, extract_game, deck_counter, normalize_card, point_value, validate_game
+from .guandan_referee import RANKS, TYPE_NAMES, extract_game, deck_counter, normalize_card, point_value, validate_game
+from .guandan_rollout import simulate_report
 from .guandan_table import DEFAULT_PLAYERS, player_ids, sorted_cards, team_map
 
 
@@ -125,10 +126,6 @@ def distinct_alternatives(actual: dict[str, Any], candidates: list[dict[str, Any
     return alternatives
 
 
-def short_cards(cards: list[str]) -> str:
-    return ",".join(cards) if cards else "PASS"
-
-
 def clamp_analysis(text: str) -> str:
     clean = " ".join(str(text).split())
     return clean[:MAX_ANALYSIS_CHARS]
@@ -204,6 +201,32 @@ def build_scene(
     }
 
 
+def decision_metrics(turns: list[dict[str, Any]]) -> dict[str, int]:
+    """Count actual actions separately from decisions with at least two options."""
+    choices = [t for t in turns if t.get("legalCount", 0) > 1]
+    plays = [t for t in turns if t.get("action") == "play"]
+    partner = [t for t in choices if t.get("partnerAhead")]
+    return {
+        "turns": len(turns), "choices": len(choices), "plays": len(plays),
+        "cards": sum(len(t["cards"]) for t in plays),
+        "forcedPass": sum(bool(t.get("onlyPass")) for t in turns),
+        "optionalPass": sum(t["action"] == "pass" for t in choices),
+        "canRespond": sum(t.get("snapshot", {}).get("previousPlay") is not None for t in choices),
+        "partnerAhead": len(partner),
+        "partnerOvertakes": sum(t["action"] == "play" for t in partner),
+        "bombs": sum(t.get("declaredType") in ("bomb", "straight_flush", "four_jokers") for t in plays),
+        "skippedFinish": sum(bool(t.get("skippedFinish")) for t in choices),
+        "flagged": sum(t["rating"] == "bad" for t in choices),
+    }
+
+
+def describe_play(play: dict) -> str:
+    action, cards, kind = play_key(play)
+    if action == "pass":
+        return "过牌"
+    return f"{TYPE_NAMES.get(kind, '出牌')}（{' '.join(cards)}）"
+
+
 def rate_round(
     *,
     game: dict[str, Any],
@@ -247,21 +270,42 @@ def rate_round(
     best_play = best["play"] if best else {"action": "pass", "cards": []}
     alternatives = distinct_alternatives(actual, ranked)
 
+    partner_ahead = bool(previous and teams[previous["player"]] == teams[uid]
+                         and previous["player"] not in finish_order)
+    finish = next((p["play"] for p in legal_plays if len(p["play"]["cards"]) == len(hand)), None)
+    skipped_finish = bool(finish and len(actual["cards"]) < len(hand))
+    gap = 0.0
     if only_pass and actual["action"] == "pass":
         rating = "unable"
-        analysis = "当前牌型没有合法压制手段，只能过牌；这手不计为失误。"
+        analysis = "手中没有能压过桌面的牌，只能过牌。本手不计入可选决策。"
     elif actual_candidate is None:
         raise ValueError(f"turn {turn}: accepted action missing from legal candidates")
     else:
-        gap = float(best.get("score", 0.0) - actual_candidate.get("score", 0.0)) if best else 0.0
+        gap = float(best["score"] - actual_candidate["score"])
         rating = "good" if gap <= 20 else "bad"
-        if rating == "good":
-            analysis = f"这手接近当前最优，兼顾牌权和手数；理由：{actual_candidate.get('reason', '')}"
+        remaining = len(hand) - len(actual["cards"])
+        if skipped_finish:
+            analysis = f"可以用{describe_play(finish)}一次走完，实战还剩 {remaining} 张。"
+        elif remaining == 0:
+            analysis = "本手出完了全部手牌。"
+        elif partner_ahead:
+            analysis = "搭档暂时领出，" + ("你选择让牌。" if actual["action"] == "pass" else "你选择压过搭档。")
+        elif actual["action"] == "pass":
+            analysis = f"有 {len(legal_plays)} 种合法接牌方式，实战选择过牌。"
         else:
-            analysis = (
-                f"这手收益偏低，建议 {short_cards(best_play.get('cards') or [])}；"
-                f"更能减少手数或控制牌权。"
-            )
+            analysis = f"打出 {len(actual['cards'])} 张后还剩 {remaining} 张。"
+        if rating == "bad":
+            if not skipped_finish:
+                analysis += f"规则更倾向于{describe_play(best_play)}。"
+            wild_delta = (heart_level_count(actual["cards"], level_rank)
+                          - heart_level_count(best_play.get("cards", []), level_rank))
+            if remaining and wild_delta > 0:
+                analysis += f"这样可多保留 {wild_delta} 张红桃级牌。"
+        elif not skipped_finish and remaining and not partner_ahead and actual["action"] == "play":
+            if len(ranked) == 1:
+                analysis += "这是唯一合法动作。"
+            elif previous:
+                analysis += f"本手压过了{describe_play(previous)}。"
 
     result = {
         "turn": turn,
@@ -277,6 +321,9 @@ def rate_round(
         "alternatives": alternatives,
         "legalCount": len(ranked),
         "onlyPass": only_pass,
+        "partnerAhead": partner_ahead,
+        "skippedFinish": skipped_finish,
+        "ruleGap": round(gap, 2),
     }
     if uid == focus_player:
         result["snapshot"] = {
@@ -300,10 +347,12 @@ def summarize(turns: list[dict[str, Any]], focus_player: str) -> dict[str, Any]:
         if item["player"] == focus_player:
             focus_stats[rating] += 1
             focus_stats["total"] += 1
-    bad_turns = [str(item["turn"]) for item in turns if item["rating"] == "bad"][:8]
-    summary = f"本视角共复盘{stats['total']}次出手，判断好{stats['good']}次，需要复盘{stats['bad']}次，无法出手{stats['unable']}次。"
-    if bad_turns:
-        summary += f"重点看全局第{','.join(bad_turns)}手的牌权与手数选择。"
+    metrics = decision_metrics(turns)
+    summary = f"本座共行动 {stats['total']} 次，实际出牌 {metrics['plays']} 次。"
+    if metrics["partnerAhead"]:
+        summary += f"有 {metrics['partnerAhead']} 次能接搭档的牌，实际压过 {metrics['partnerOvertakes']} 次。"
+    if metrics["skippedFinish"]:
+        summary += f"有 {metrics['skippedFinish']} 次能一手走完却没走。"
     return {"stats": stats, "focusStats": focus_stats, "summary": clamp_analysis(summary)}
 
 
@@ -313,6 +362,7 @@ def recompute_summary(report: dict[str, Any]) -> None:
     report["focusStats"] = summary["focusStats"]
     report["summary"] = report.get("summary") or summary["summary"]
     report["focusTurns"] = [item for item in report.get("turns") or [] if item["player"] == report.get("focusPlayer")]
+    report["decisions"] = decision_metrics(report["focusTurns"])
 
 
 def actual_play_for_turn(turn: dict[str, Any]) -> dict[str, Any]:
@@ -436,6 +486,11 @@ def llm_refine_report(
     compact = {
         "game": "guandan",
         "gameId": report.get("gameId"),
+        "comparison": report.get("comparison"),
+        "decisions": report.get("decisions"),
+        "result": report.get("result"),
+        "typeNames": TYPE_NAMES,
+        "seatNames": report.get("seatNames"),
         "focusPlayer": report.get("focusPlayer"),
         "focusTeam": report.get("focusTeam"),
         "levelRank": report.get("levelRank"),
@@ -568,6 +623,8 @@ def analyze_replay(
         "game": "guandan",
         "focusPlayer": focus_player,
         "focusTeam": teams.get(focus_player),
+        "seatNames": {str(p["uid"]): {"S": "南家", "E": "东家", "N": "北家", "W": "西家"}.get(
+            p.get("seat"), str(p["uid"])) for p in players if isinstance(p, dict)},
         "levelRank": game.get("levelRank", "2"),
         "summary": summary["summary"],
         "stats": summary["stats"],
@@ -575,6 +632,7 @@ def analyze_replay(
         "focusTurns": focus_turns,
         "turns": focus_turns,
         "analysisProvider": {"type": "rule"},
+        "result": validation.get("result"),
         "ruleset": validation["ruleset"],
         "rulesetInferred": validation["rulesetInferred"],
         "rulesetEvidence": validation.get("rulesetEvidence"),
@@ -600,6 +658,11 @@ def render_html(report: dict[str, Any], template_path: str | Path = DEFAULT_TEMP
     payload_report = {
         "game": report.get("game"),
         "gameId": report.get("gameId"),
+        "comparison": report.get("comparison"),
+        "decisions": report.get("decisions"),
+        "result": report.get("result"),
+        "typeNames": TYPE_NAMES,
+        "seatNames": report.get("seatNames"),
         "focusPlayer": report.get("focusPlayer"),
         "focusTeam": report.get("focusTeam"),
         "levelRank": report.get("levelRank"),
@@ -635,7 +698,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--env", default=".env", help="env file containing DeepSeek/OpenAI-compatible config")
     parser.add_argument("--provider", choices=["llm", "deepseek", "deepseek-flash"], default=DEFAULT_REPLAY_PROVIDER)
     parser.add_argument("--model", default=DEFAULT_REPLAY_MODEL, help="model id override; defaults to DS_MODEL_PRO for deepseek")
+    parser.add_argument("--samples", type=int, default=0, help="每手每个分支的未知手牌样本数，0 关闭模拟")
     args = parser.parse_args(argv)
+    if args.samples < 0:
+        parser.error("--samples 不能为负数")
 
     try:
         data = json.loads(Path(args.path).read_text(encoding="utf-8-sig"))
@@ -643,6 +709,7 @@ def main(argv: list[str] | None = None) -> int:
             data, args.focus, use_llm=args.use_llm, env_path=args.env,
             provider=args.provider, model_override=args.model,
         )
+        simulate_report(data, report, args.samples)
     except (OSError, ValueError, RuntimeError) as exc:
         parser.error(str(exc))
     output = write_html_report(report, args.output, args.template)
