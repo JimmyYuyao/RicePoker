@@ -5,7 +5,125 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from .guandan_referee import split_cards
+from .guandan_llm_match import play_signature
+from .guandan_referee import TYPE_NAMES, analyze_candidates, parse_card, point_value, split_cards
+
+
+COACHING_VERSION = 2
+
+
+def review_options(turn: dict) -> list[dict]:
+    """Stable IDs refer to local moves only, including the sampled move when available."""
+    if turn["legalCount"] < 2:
+        return []
+    actual = play_signature(turn["actual"])
+    candidates = [(turn.get("rollout") or {}).get("move"), turn.get("shadow"),
+                  turn.get("ruleSuggested", turn["suggested"])]
+    candidates.extend(item["play"] for item in turn["alternatives"])
+    options = []
+    seen = {actual[:2]}
+    for play in candidates:
+        if not play:
+            continue
+        action, cards, kind = play_signature(play)
+        if (action, cards) in seen:
+            continue
+        seen.add((action, cards))
+        options.append({"action": action, "cards": list(cards), "declaredType": kind})
+    return options
+
+
+def after_play(hand: list[str], move: dict, level: str) -> dict:
+    """Count duplicates and wilds exactly once. Leading out still requires the lead."""
+    left = list(hand)
+    for card in move["cards"]:
+        left.remove(card)
+    plain, wild = split_cards(left, level)
+    kinds = sorted({TYPE_NAMES[item.kind] for item in analyze_candidates(left, level)})
+    return {"count": len(left), "ranks": dict(Counter(c.rank for c in plain)), "wild": wild,
+            "oneLead": kinds}
+
+
+def count_higher(snap: dict, value: int, level: str) -> int:
+    return sum(r["count"] for r in snap["recorder"]["ranks"]
+               if not r.get("isHeartLevel") and point_value(r["rank"], level) > value)
+
+
+def comparison_facts(turn: dict, move: dict, level: str) -> list[str]:
+    """Derive contrasts from this seat's snapshot, without assuming who holds unseen cards."""
+    snap, actual = turn["snapshot"], turn["actual"]
+    hand = snap["hand"]
+    first = after_play(hand, actual, level)
+    other = after_play(hand, move, level)
+    names = {"BJ": "大王", "SJ": "小王", level: f"级牌{level}"}
+    facts = []
+    for label, after in (("实战", first), ("对照", other)):
+        if not after["count"]:
+            facts.append(f"{label}可直接出完")
+        elif after["oneLead"]:
+            facts.append(f"{label}余牌可一次领出（{'或'.join(after['oneLead'])}）")
+    if first["wild"] != other["wild"]:
+        facts.append(f"逢人配剩余张数：实战 {first['wild']}，对照 {other['wild']}")
+    plain, _ = split_cards(hand, level)
+    groups = Counter(c.rank for c in plain)
+    for rank, count in groups.most_common():
+        a, b = first["ranks"].get(rank, 0), other["ranks"].get(rank, 0)
+        if count < 2 or a == b or max(a, b) < 2:
+            continue
+        name = names.get(rank, rank)
+        facts.append(f"原有 {count} 张{name}，实战留 {a} 张，对照留 {b} 张")
+    singles = []
+    for play in (actual, move):
+        if len(play["cards"]) != 1:
+            continue
+        rank = parse_card(play["cards"][0]).rank
+        value = point_value(rank, level)
+        singles.append((value, names.get(rank, rank)))
+    if len(singles) == 2 and singles[0][0] != singles[1][0]:
+        low, high = sorted(singles)
+        facts.append(f"单张大小：{high[1]} 高于 {low[1]}")
+    for value, rank in sorted(set(singles), reverse=True):
+        higher = count_higher(snap, value, level)
+        facts.append(f"未见牌中比{rank}大的单张有 {higher} 张（未计炸弹）")
+    if turn["partnerAhead"] and (actual["action"] == "pass" or move["action"] == "pass"):
+        left = snap["remainingCounts"][snap["previousPlay"]["player"]]
+        facts.append(f"搭档暂时领先，还剩 {left} 张")
+    if first["count"] != other["count"] and not facts:
+        facts.append(f"实战余 {first['count']} 张，对照余 {other['count']} 张")
+    return facts
+
+
+def teaching_point(turn: dict, move: dict, level: str, partner: str | None) -> str:
+    """A concrete, reproducible consequence of this pair, even when the prose is held."""
+    snap = turn["snapshot"]
+    left = snap["remainingCounts"]
+    opponents = [n for uid, n in left.items() if uid not in (turn["player"], partner) and n]
+    actual, other = turn["cards"], move["cards"]
+    if not snap["previousPlay"] and 1 in opponents and min(len(actual), len(other)) == 1 < max(len(actual), len(other)):
+        group = turn["actual"] if len(actual) > 1 else move
+        kind = TYPE_NAMES[group["declaredType"]]
+        return f"有对手只剩一张。领单给了他接走的机会，领{kind}则能让他这一轮接不上。"
+    if turn["partnerAhead"] and (not actual or not other):
+        count = left[snap["previousPlay"]["player"]]
+        return f"搭档暂时领先，手里还有 {count} 张。你过牌后，若其他人也都过，下一轮由搭档领出。"
+    def name(rank):
+        return {"BJ": "大王", "SJ": "小王", level: f"级牌 {level}"}.get(rank, rank)
+
+    if len(actual) == len(other) == 1:
+        a, b = (parse_card(cards[0]).rank for cards in (actual, other))
+        if a == b:
+            return ""
+        plain, _ = split_cards(snap["hand"], level)
+        ranks = Counter(c.rank for c in plain)
+        for pair, single in ((a, b), (b, a)):
+            if ranks[pair] == 2 and ranks[single] == 1 and f"{level}H" not in actual + other:
+                return (f"出 {name(single)} 可保住一对 {name(pair)}，出 {name(pair)} 则拆对。"
+                        "再拿到领出权时，保留的对子可以一起走。")
+        low, high = sorted((a, b), key=lambda rank: point_value(rank, level))
+        higher = count_higher(snap, point_value(high, level), level)
+        if not higher:
+            return f"未见牌里已没有比 {name(high)} 更大的单张。出 {name(low)} 可以把它留到下一轮，但这轮可能被接走。"
+    return ""
 
 
 def trio_pair(play: dict, level: str) -> tuple[str, str] | None:
@@ -42,7 +160,66 @@ def check_turn_facts(turn: dict, analysis: str, level: str) -> list[str]:
         pairs += re.findall(r"实战\s*(\d+)\s*胜[，,、\s]*备选\s*(\d+)\s*胜", analysis)
         if any((int(a), int(b)) != (actual, other) for a, b in pairs):
             issues.append(f"初测共 {sim['samples']} 组，实战 {actual} 胜，备选 {other} 胜，原点评胜场有误。")
+        if actual == other and re.search(r"(?:胜率|胜场)(?:明显|显著|更|较|略|有)?(?:高于|低于|更高|更低|占优|领先|落后|提升|下降|高出)", analysis):
+            issues.append("初测双方胜场相同，不能据此判断哪一手胜率更高。")
     return issues
+
+
+def checked_explanation(turn: dict, item: dict, rating: str, level: str) -> tuple[dict, list[str]]:
+    """Choose by a one-based ID, never by model-provided cards or results."""
+    options = review_options(turn)
+    if not options:
+        return {}, []
+    number = turn["turn"]
+    index = item.get("option")
+    if type(index) is not int or not 1 <= index <= len(options):
+        raise RuntimeError(f"在线复盘第 {number} 手对照编号无效")
+    move = options[index - 1]
+    fields = {}
+    for key in ("contrast", "lesson"):
+        value = item.get(key)
+        if not isinstance(value, str) or not value.strip() or len(value) > 200:
+            raise RuntimeError(f"在线复盘第 {number} 手缺少有效的 {key}")
+        fields[key] = " ".join(value.split())
+    highlight = item.get("highlight", False)
+    if type(highlight) is not bool:
+        raise RuntimeError(f"在线复盘第 {number} 手的优质标记无效")
+    facts = comparison_facts(turn, move, level)
+    fields.update(option=index, move=move, facts=facts,
+                  highlight=highlight and rating == "good" and not turn["skippedFinish"])
+    issues = []
+    text = item["analysis"] + fields["contrast"] + fields["lesson"]
+    if len({item["analysis"].strip(), fields["contrast"], fields["lesson"]}) != 3:
+        issues.append("实战理由、对照与练习重复，未能说明选择差异。")
+    if re.search(r"(?:可|能|会|就|了|将|^)(?:必胜|稳赢|一定能赢|确保牌权|确保拿到牌权)", text):
+        issues.append("点评对后续结果作了确定性断言，牌谱无法支持。")
+    if len(turn["cards"]) == 1:
+        snap = turn["snapshot"]
+        rank = parse_card(turn["cards"][0]).rank
+        higher = count_higher(snap, point_value(rank, level), level)
+        if higher and re.search(r"对手(?:手中)?没有更大(?:的)?单张", item["analysis"]):
+            issues.append(f"仍有 {higher} 张更大的单张未见，无法断定对手没有。")
+        plain, wild = split_cards(snap["hand"], level)
+        count = sum(card.rank == rank for card in plain)
+        if not wild and count == 1 and re.search(rf"拆(?:散|掉|开)(?:了)?(?:一?对{rank}|{rank}对)(?![0-9])", item["analysis"]):
+            issues.append(f"出牌前只有一张 {rank}，这手没有拆掉该点数的对子。")
+    for card in set(turn["cards"] + move["cards"]):
+        rank = parse_card(card).rank
+        if f"{card}是最大单张" in text and count_higher(turn["snapshot"], point_value(rank, level), level):
+            issues.append(f"未见牌中还有比 {card} 更大的单张。")
+    if len(turn["cards"]) == len(move["cards"]) == 1:
+        for card, compared in ((turn["cards"][0], move["cards"][0]), (move["cards"][0], turn["cards"][0])):
+            if point_value(parse_card(card).rank, level) >= point_value(parse_card(compared).rank, level):
+                continue
+            if re.search(rf"(?<![A-Z0-9]){card}(?:的)?(?:单张|点数|牌面)?(?:比{compared})?更[大高]", text):
+                issues.append(f"按本副级牌比较单张，{card} 小于 {compared}。")
+    if rating == "good" and re.search(r"实战[^。]{0,16}浪费", fields["contrast"]) and "但" not in fields["contrast"]:
+        issues.append("模型认可实战，但换法说明批评了同一选择，未交代这样打的收益。")
+    sim = turn.get("rollout") or {}
+    if sim.get("alternative") and play_signature(sim["move"]) != play_signature(move):
+        if re.search(r"胜场|模拟|试打|胜率|净升级", fields["contrast"]):
+            issues.append("所选对照没有参加初测，不能用其他动作的试打结果评价它。")
+    return fields, issues
 
 
 def saved_coaching(report: dict, path: str | Path) -> tuple[dict, dict]:
@@ -66,6 +243,9 @@ def saved_coaching(report: dict, path: str | Path) -> tuple[dict, dict]:
     old, new = data.get("focusTurns"), report["focusTurns"]
     if not isinstance(old, list) or not new or len(old) != len(new):
         raise ValueError("复用报告与本座回合数不一致")
+    version = provider.get("reviewVersion", 1)
+    if version not in (1, COACHING_VERSION):
+        raise ValueError("复用报告的点评版本不支持")
     updates = []
     for before, now in zip(old, new, strict=True):
         # Verification is deliberately excluded. Only the initial batch informed the model.
@@ -81,9 +261,22 @@ def saved_coaching(report: dict, path: str | Path) -> tuple[dict, dict]:
         review = before.get("heldReview", before)
         if not isinstance(review, dict):
             raise ValueError("复用报告缺少原点评")
-        updates.append({"turn": now["turn"], "rating": review.get("rating"), "analysis": review.get("analysis")})
+        item = {"turn": now["turn"], "rating": review.get("rating"), "analysis": review.get("analysis")}
+        options = review_options(now) if version == COACHING_VERSION else []
+        if options:
+            coaching = review.get("coaching")
+            if not isinstance(coaching, dict):
+                raise ValueError(f"复用报告第 {now['turn']} 手缺少结构化点评")
+            item.update({k: coaching.get(k) for k in ("option", "contrast", "lesson", "highlight")})
+            index = item["option"]
+            if (type(index) is not int or not 1 <= index <= len(options)
+                    or coaching.get("move") != options[index - 1]):
+                raise ValueError(f"复用报告第 {now['turn']} 手的对照动作不一致")
+        updates.append(item)
     metadata = {"type": "llm", "model": provider["model"], "provider": provider["provider"],
                 "reviewed": len(updates), "reused": True}
+    if version == COACHING_VERSION:
+        metadata["reviewVersion"] = version
     return {"summary": data.get("summary"), "turns": updates}, metadata
 
 
@@ -95,6 +288,8 @@ def practice_picks(turns: list[dict]) -> list[dict]:
         if not check or check["metric"] != "wins" or t.get("heldReview"):
             continue
         first = t["rollout"]
+        if t.get("coaching") and play_signature(t["coaching"]["move"]) != play_signature(first["move"]):
+            continue
         if min(first["samples"], check["samples"]) < 32:
             continue
         a, b = ((r["alternative"]["wins"] - r["actual"]["wins"]) / r["samples"] for r in (first, check))

@@ -172,6 +172,40 @@ details p{padding:8px 0 0;line-height:1.75}
 .chartFoot{margin-top:4px;min-height:29px}
 #jumpGain{font-size:12px;color:var(--gold);min-height:32px}
 #jumpGain svg{height:14px}
+/* The lesson links and notes are optional for pre-coaching and rule reports. */
+.teaching .stage,.teaching .insights{align-content:start}
+.teaching .workspace{grid-template-columns:clamp(190px,16vw,244px) minmax(0,1fr) clamp(310px,27vw,390px)}
+#lessons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:var(--gutter);margin-bottom:var(--gutter)}
+#lessons button{--tone:var(--gold);display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:14px;
+  background:#242923;border-radius:12px;padding:12px 16px;text-align:left;color:var(--rice);line-height:1.55}
+#lessons .positive{--tone:var(--jade);background:#132e2a}
+#lessons b{color:var(--tone);font-size:13px;white-space:nowrap}
+#lessons small{display:block;color:inherit;font-weight:400}
+#lessons span{font-size:13px;border-left:1px solid #ffffff1f;padding-left:14px;overflow-wrap:anywhere}
+#lessons button:after{content:"›";color:var(--tone);font-size:20px}
+#lessons button:is(:hover,[aria-current=true]){box-shadow:inset 0 0 0 1px var(--tone)}
+#cases{margin:12px 0;display:grid;gap:10px}
+#cases section{display:flex;align-items:baseline;gap:12px}
+#cases h3{font-size:13px;white-space:nowrap;min-width:68px}
+#cases .flex{flex-wrap:wrap;gap:6px}
+#cases button{padding:6px 10px;border-radius:7px;background:var(--control);font-size:13px}
+#cases button[aria-current=true]{color:var(--night);background:var(--rice)}
+#reason,#comparisonReason{margin:14px 0;text-wrap:pretty;line-height:1.75;color:#dbe5df;overflow-wrap:anywhere}
+#teachingNote h3{font-size:13px;color:var(--ash);margin-bottom:4px}
+#teachingNote h3.jade{color:var(--jade)}
+#teachingNote h3.gold{color:var(--gold)}
+#tableRead{padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin:12px 0;line-height:1.7;color:#c5d8d4;font-size:13px}
+#tableRead b{color:var(--gold);margin-right:8px}
+#proof{margin:10px 0;font-size:12px;line-height:1.7}
+#proof ul{padding-left:17px;margin:6px 0}
+#proof li{margin-bottom:3px}
+#lesson{background:#162e2e;border-radius:10px;color:#d7ece6;padding:12px;font-size:13px;line-height:1.65;margin:14px 0;overflow-wrap:anywhere}
+#lesson h3{color:var(--jade)}
+#comparisonReason b{display:block;font-size:13px;color:var(--rice);font-weight:600}
+#comparisonReason small{display:block;color:var(--gold);line-height:1.6;margin-top:6px}
+.spot.excellent{background:var(--jade)}
+.entry.excellent[aria-current=true]{background:#173730;box-shadow:inset 3px 0 var(--jade)}
+.entry.excellent[aria-current=true] b,.entry.excellent[aria-current=true] .num{color:var(--jade)}
 #summary{line-height:1.8;margin:8px 0;color:#c9d9d6}
 #practice{display:flex;align-items:center;gap:6px;margin:0 0 var(--gutter);padding:8px 12px;background:#102123;border:1px solid var(--border);border-radius:12px}
 #practice h2{font-size:14px;margin:0 14px 0 6px}
@@ -215,6 +249,22 @@ dialog::backdrop{background:#020b0bc4}
 #pickerList button{height:40px;border-radius:7px;background:var(--control)}
 #pickerList button[aria-current=true]{color:var(--night);background:var(--gold)}
 #empty{padding:48px;text-align:center}
+@media(max-width:1080px){
+  .teaching .workspace{grid-template-columns:minmax(0,1fr) minmax(286px,34%)}
+}
+@media(max-width:825px){
+  .teaching .workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "lesson" "trend" "overview" "recorder" "list"}
+  .teaching .stage,.teaching .insights{display:contents}
+  .teaching .board{grid-area:board}
+  .teaching .analysis{grid-area:lesson}
+  .teaching #trend{grid-area:trend}
+  .teaching #overview{grid-area:overview}
+  .teaching .recorder{grid-area:recorder}
+  #lessons{gap:8px}
+  #lessons button{gap:10px;padding:8px 12px}
+  #lessons span{padding-left:10px}
+  #cases section{display:grid;gap:5px}
+}
 @media(min-width:1450px){
   :root{--pad:24px;--gutter:20px}
   .duel{padding:18px 0 20px}
@@ -373,6 +423,7 @@ dialog::backdrop{background:#020b0bc4}
     </div></div>
     <div id="stats"></div>
   </div>
+  <nav id="lessons" aria-label="教练选例" hidden></nav>
   <nav id="practice" aria-label="本局练习" hidden><h2>先看这几手</h2></nav>
   <p class="panel" id="empty" hidden>本座尚未行动，暂无回合可复盘。</p>
   <div class="workspace" id="workspace">
@@ -426,6 +477,7 @@ dialog::backdrop{background:#020b0bc4}
       <section class="panel trend" id="overview" hidden>
         <div class="between"><h2 id="overviewTitle">本座概览</h2><span id="coachModel"></span></div>
         <p class="muted" id="summary"></p>
+        <div id="cases" hidden></div>
         <div id="revised" hidden></div>
       </section>
     </div>
@@ -434,6 +486,13 @@ dialog::backdrop{background:#020b0bc4}
         <div class="between"><h2 class="flex"><span data-icon="bulb"></span><span id="analysisTitle">决策分析</span></h2><span id="verdict"></span></div>
         <div id="coachInfo" hidden></div>
         <p id="explain"></p>
+        <section id="teachingNote" aria-live="polite" hidden>
+          <div id="reason"></div>
+          <div id="comparisonReason"></div>
+          <div id="lesson"></div>
+          <details id="proof"><summary>查看牌谱依据</summary><ul></ul></details>
+        </section>
+        <div id="tableRead" hidden></div>
         <div id="crossCheck" hidden></div>
         <details id="heldNote" hidden><summary>查看未采用的模型原文</summary><p id="heldText"></p></details>
         <div id="impact" hidden></div>
@@ -520,6 +579,13 @@ let index=0, onlyHighlights=false;
 const summary=report.summary||"";
 const llm=report.analysisProvider?.type==="llm";
 const coach=llm ? (report.analysisProvider.provider?.startsWith("deepseek") ? "DeepSeek" : "模型") : "";
+const teaching=llm&&report.analysisProvider.reviewVersion===2;
+const excellent=t=>!!t.coaching?.highlight&&!t.heldReview&&t.rating==="good"&&!marked(t)&&t.legalCount>1;
+const needsWork=t=>!!t.coaching&&!t.heldReview&&t.rating==="bad"&&t.legalCount>1;
+const sameMove=(a,b)=>!!a&&!!b&&kind(a)===kind(b)&&cardsOf(a).slice().sort().join()===cardsOf(b).slice().sort().join();
+const moveText=p=>[kind(p),...cardsOf(p).map(face)].join(" ");
+// Convert compact card codes only in displayed commentary, keeping original text intact.
+const prose=s=>s.replace(/(?<![A-Z0-9])(?:[BS]J|(?:10|[2-9JQKA])[HDSC])(?![A-Z0-9])/g,face);
 const ratingName={good:"常规选择",bad:"建议回看",unable:"只能过牌"};
 function portrait(parent,uid){
   const pos={"南家":[1102,171],"东家":[465,596],"北家":[780,1008],"西家":[145,177]};
@@ -541,6 +607,39 @@ function turnButton(parent,label,t){
     if(board.getBoundingClientRect().top<0)board.scrollIntoView({block:"start"});
   };
   return b;
+}
+function lessonLinks(){
+  document.body.classList.add("teaching");
+  const lead=get("lessons"),cases=get("cases");
+  for(const [label,filter,color] of [["建议改进",needsWork,"gold"],["优质出牌",excellent,"jade"]]){
+    const group=turns.filter(filter);
+    if(!group.length)continue;
+    cases.hidden=lead.hidden=false;
+    const row=add(cases,"section");
+    add(row,"h3",label+" "+group.length,color);
+    const links=add(row,"div","","flex");
+    for(const t of group)turnButton(links,"第 "+t.turn+" 手",t);
+
+    // Prefer corroborated comparisons only when both sources refer to the same action.
+    function support(t){
+      const r=t.rollout;
+      if(!r?.alternative||r.samples<32||!sameMove(r.move,t.coaching.move))return 0;
+      const metric=t.snapshot.finishOrder.length?"netLevels":"wins";
+      const gap=(r.alternative[metric]-r.actual[metric])/r.samples;
+      return Math.max(0,t.rating==="bad"?gap:-gap);
+    }
+    const pick=group.reduce((a,b)=>support(b)>support(a)?b:a);
+    const button=turnButton(lead,"",pick);
+    button.classList.toggle("positive",excellent(pick));
+    add(add(button,"b",label),"small","第 "+pick.turn+" 手");
+    add(button,"span",prose(pick.coaching.lesson));
+  }
+  if(turns.some(excellent)){
+    const foot=document.querySelector(".historyFoot");
+    add(foot,"i","","spot excellent");
+    foot.append("优质出牌");
+  }
+  get("overview").append(get("practice"));
 }
 function header(){
   const r=report.result||{}, d=report.decisions||{};
@@ -583,7 +682,7 @@ function header(){
   text("meta",[report.gameId,focus,rules+(report.rulesetInferred?"（旧谱推断）":""),
     report.analysisProvider?.model||"本地规则","自检修正 "+(report.qualityCheck?.fixed?.length||0)+" 处"].join("　·　")+"。"+scoring+"能走未走也标作重点。");
   text("detailSummary",summary+" 主动过牌 "+(d.optionalPass||0)+" 次，可接牌 "+(d.canRespond||0)+" 次。");
-  text("summary",summary);
+  text("summary",llm?prose(summary):summary);
   text("important","重点 "+highlights.length);
   get("important").disabled=!highlights.length;
   text("all","全部 "+turns.length);
@@ -591,12 +690,14 @@ function header(){
   get("trend").hidden=!simulated;
   get("overview").hidden=simulated&&!llm;
   if(llm){
+    if(teaching)lessonLinks();
     document.title=coach+" · "+document.title;
     text("analysisTitle",coach+" 点评");
     text("overviewTitle",coach+" 总评");
     const source=report.analysisProvider;
     const held=turns.filter(t=>t.heldReview);
-    text("coachModel",source.model+" · "+(source.reused?"复用已有点评":"在线点评")+" · 采用 "+(turns.length-held.length)+"/"+turns.length+" 手");
+    const mode=source.reused?"复用点评":"在线点评";
+    text("coachModel",source.model+" · "+mode+" · 采用 "+(turns.length-held.length)+"/"+turns.length+" 手");
     const row=get("revised");
     for(const [label,list] of [
       ["与规则评级不同",turns.filter(t=>t.ruleRating&&t.ruleRating!==t.rating)],
@@ -648,6 +749,10 @@ function renderRows(){
       }
     }else add(content,"small",t.skippedFinish?"可以一手走完":t.partnerAhead?"搭档在前":"跟牌回合");
     if(marked(t))add(b,"i","","spot");
+    else if(excellent(t)){
+      b.classList.add("excellent");
+      add(b,"i","","spot excellent").setAttribute("aria-label","优质出牌");
+    }
     b.title="第 "+t.turn+" 手 · "+label+" "+t.cards.map(face).join(" ");
   });
 }
@@ -788,6 +893,7 @@ function showStudy(t){
 function compareMove(t){
   if(t.policyStudy)return t.policyStudy.move;
   if(t.rollout)return t.rollout.move;
+  if(t.coaching)return t.coaching.move;
   if(t.shadow)return t.shadow;
   if(t.legalCount<2)return null;
   return (t.ruleRating||t.rating)==="bad"?t.suggested:t.alternatives[0]?.play||t.suggested;
@@ -812,16 +918,54 @@ function showVerification(t){
     text("verifyDetail","仅实战赢 "+actual+" 组 · 仅备选赢 "+alternative+" 组 · 胜负相同 "+(v.samples-actual-alternative)+" 组");
   }
 }
+function explainDecision(t,other){
+  const note=t.coaching;
+  const local=get("tableRead");
+  local.hidden=!t.tableRead;
+  local.replaceChildren();
+  if(t.tableRead){
+    add(local,"b","牌谱提示");
+    local.append(t.tableRead);
+  }
+  get("teachingNote").hidden=!note;
+  get("explain").hidden=!!note;
+  if(!note)return;
+  const reason=get("reason"),contrast=get("comparisonReason"),lesson=get("lesson");
+  reason.replaceChildren();
+  contrast.replaceChildren();
+  lesson.replaceChildren();
+  const proof=get("proof");
+  proof.hidden=!note.facts?.length;
+  proof.open=false;
+  const facts=proof.querySelector("ul");
+  facts.replaceChildren();
+  for(const fact of note.facts||[])add(facts,"li",fact);
+  const bad=t.rating==="bad";
+  add(reason,"h3",bad?"问题在哪":excellent(t)?"好在哪里":"这样打的理由",bad?"gold":"jade");
+  add(reason,"p",prose(t.analysis));
+  add(contrast,"h3",bad?"建议改法":"换一种打法");
+  add(contrast,"b",moveText(note.move)+" · 剩 "+(t.snapshot.hand.length-cardsOf(note.move).length)+" 张");
+  add(contrast,"p",prose(note.contrast));
+  if(other&&!sameMove(other,note.move)){
+    add(contrast,"small","牌桌试打的备选是"+moveText(other)+"，下方模拟数字仅对应牌桌两种走法。");
+  }
+  add(lesson,"h3","下次判断");
+  add(lesson,"p",prose(note.lesson));
+}
 function analysis(t,other){
   const r=t.rollout;
   showVerification(t);
   showStudy(t);
-  for(const el of document.querySelectorAll("#practice button,#revised button")){
+  explainDecision(t,other);
+  for(const el of document.querySelectorAll("#practice button,#revised button,#cases button,#lessons button")){
     el.setAttribute("aria-current",String(el.dataset.turn===String(t.turn)));
   }
   const title=t.policyStudy?.source||r?.source||(t.shadow?"ScoreNet":(t.ruleRating||t.rating)==="bad"?"规则":"规则备选");
-  text("choiceTitle",!other?"唯一动作":title==="ScoreNet"?"ScoreNet 建议":title==="规则"?"规则建议":"规则备选");
-  text("verdict",t.skippedFinish?"能走未走":t.legalCount===1?"唯一动作":marked(t)?"建议回看":"常规选择");
+  const coachChoice=t.coaching&&!t.policyStudy&&!r;
+  text("choiceTitle",!other?"唯一动作":coachChoice?(needsWork(t)?"教练建议":"教练对照"):
+    title==="ScoreNet"?"ScoreNet 建议":title==="规则"?"规则建议":"规则备选");
+  text("verdict",t.skippedFinish?"能走未走":t.onlyPass?"只能过牌":t.legalCount===1?"唯一动作":
+    needsWork(t)?"建议改进":excellent(t)?"优质出牌":marked(t)?"建议回看":"常规选择");
   get("verdict").classList.toggle("review",marked(t));
   const info=[];
   const same=t.shadow&&kind(t.shadow)===kind(t)&&cardsOf(t.shadow).slice().sort().join()===t.cards.slice().sort().join();
@@ -845,13 +989,13 @@ function analysis(t,other){
     text("analysisTitle",held?"本地核对":coach+" 点评");
     get("heldNote").hidden=!held;
     get("heldNote").open=false;
-    text("heldText",held?held.analysis:"");
-    if(held)add(badge,"span","模型原文有事实冲突，采用规则原评");
+    text("heldText",held?[held.analysis,held.coaching?.contrast,held.coaching?.lesson].filter(Boolean).join(" "):"");
+    if(held)add(badge,"span","模型点评未通过核对，采用规则原评");
     else if(t.ruleRating&&t.ruleRating!==t.rating)add(badge,"span","与本地规则意见不同");
     else badge.append("与本地规则评级一致");
     if(t.shadow)badge.append(" · "+(same?"ScoreNet 与实战相同":"ScoreNet 与实战不同"));
     const notes=held?[...held.issues]:[];
-    if(!held&&r?.alternative){
+    if(!held&&r?.alternative&&(!t.coaching||sameMove(t.coaching.move,r.move))){
       const diff=r.actual.wins-r.alternative.wins;
       if(t.snapshot.finishOrder.length)notes.push("头游已定，胜率无法区分这两个动作，请比较净升级差。");
       else if(t.rating==="bad"&&diff>0)notes.push("模型建议回看，但在这 "+r.samples+" 组模拟中，实战比备选多赢 "+diff+" 组。");
@@ -967,7 +1111,9 @@ function go(i){
 }
 function loadHash(){
   const i=turns.findIndex(t=>"#turn-"+t.turn===location.hash);
-  index=i<0?(studied.length?turns.indexOf(studied[0]):0):i;
+  const lesson=get("lessons").querySelector("button");
+  const start=lesson?turns.findIndex(t=>String(t.turn)===lesson.dataset.turn):0;
+  index=i<0?(studied.length?turns.indexOf(studied[0]):start):i;
   render();
 }
 function init(){

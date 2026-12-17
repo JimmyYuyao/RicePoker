@@ -10,7 +10,9 @@ from rice_poker.guandan_compare import DEFAULT_SEED, move, simulate
 from rice_poker.guandan_replay_agent import (
     analyze_replay, apply_coaching, compact_turn_for_llm, llm_refine_report, post_check_report, render_html, write_html_report,
 )
-from rice_poker.guandan_review_evidence import check_turn_facts, practice_picks, saved_coaching, trio_pair
+from rice_poker.guandan_review_evidence import (
+    after_play, check_turn_facts, comparison_facts, practice_picks, review_options, saved_coaching, teaching_point, trio_pair,
+)
 
 
 class ReplayCoachingTest(unittest.TestCase):
@@ -29,9 +31,16 @@ class ReplayCoachingTest(unittest.TestCase):
             for t in reversed(self.local["focusTurns"])
         ]}
 
+    def detailed_answer(self):
+        answer = self.answer()
+        for reply in answer["turns"]:
+            reply.update(option=1, contrast="过牌可以保存炸弹，但让对手保留暂时的领先。",
+                         lesson="接牌前先比较余牌能否连走。", highlight=reply["turn"] == 10)
+        return answer
+
     @patch("urllib.request.urlopen")
     def test_evidence_precedes_request_and_response_cannot_rewrite_it(self, send):
-        answer = self.answer()
+        answer = self.detailed_answer()
         next(t for t in answer["turns"] if t["turn"] == 10).update(
             actual={"action": "pass"}, rollout={"samples": 500}, analysis="先抢牌权。</script>")
         next(t for t in answer["turns"] if t["rating"] == "unable")["rating"] = "bad"
@@ -53,14 +62,21 @@ class ReplayCoachingTest(unittest.TestCase):
         for private in ("initialHands", "dealtHands", "gameId", "rounds", "result", "seed"):
             self.assertNotIn(private, request)
         self.assertEqual(request["partner"], "u004")
+        self.assertNotIn("EmotionalExpression", request["skillMarkdown"])
+        self.assertNotIn("strategyGuide", request)
+        self.assertIn("单座逐手教练指南", request["skillMarkdown"])
         self.assertTrue(request["priorityReviews"])
         self.assertEqual([x["turn"] for x in request["focusTurns"]], [t["turn"] for t in self.local["focusTurns"]])
         evidence = next(x for x in request["focusTurns"] if x["turn"] == 10)
         self.assertEqual(evidence["scoreNet"], evidence["actual"])
         self.assertEqual(evidence["rollout"]["move"]["action"], "pass")
         self.assertIn("同批2组", evidence["pairedEvidence"])
+        self.assertEqual(evidence["options"][0]["move"], evidence["rollout"]["move"])
+        self.assertTrue(evidence["options"][0]["sampled"])
+        self.assertEqual(evidence["afterActual"]["count"], len(evidence["hand"]) - 4)
+        self.assertEqual(evidence["options"][0]["after"]["count"], len(evidence["hand"]))
         self.assertEqual(report["analysisProvider"], {"type": "llm", "provider": "deepseek",
-                         "model": "returned-model", "reviewed": 35, "usage": {"total_tokens": 456}})
+                         "model": "returned-model", "reviewed": 35, "reviewVersion": 2, "usage": {"total_tokens": 456}})
         self.assertEqual(report["summary"], answer["summary"])
         for t, base in zip(report["focusTurns"], self.local["focusTurns"], strict=True):
             self.assertEqual((t["ruleRating"], t["ruleAnalysis"]), (base["rating"], base["analysis"]))
@@ -68,12 +84,95 @@ class ReplayCoachingTest(unittest.TestCase):
                 self.assertEqual(t.get(key), base.get(key))
             if t["onlyPass"]:
                 self.assertEqual(t["rating"], "unable")
+                self.assertNotIn("coaching", t)
             if t["turn"] == 10:
                 self.assertEqual((t["ruleRating"], t["rating"]), ("bad", "good"))
+                self.assertTrue(t["coaching"]["highlight"])
+                self.assertEqual(t["coaching"]["move"], t["rollout"]["move"])
         page = render_html(report)
         self.assertNotIn("先抢牌权。</script>", page)
         self.assertNotIn("fake-test-key", page)
         self.assertIn("returned-model", page)
+
+    def test_after_play_counts_wilds_duplicate_cards_and_one_turn_finish(self):
+        left = after_play(["KH", "KH", "2H", "5D"], {"cards": ["KH", "5D"]}, "2")
+        self.assertEqual(left, {"count": 2, "ranks": {"K": 1}, "wild": 1, "oneLead": ["对子"]})
+        self.assertEqual(after_play(["3S"], {"cards": ["3S"]}, "2")["oneLead"], [])
+        turn = next(t for t in self.local["focusTurns"] if t["turn"] == 18)
+        options = review_options(turn)
+        self.assertEqual(options[0], turn["rollout"]["move"])
+        facts = comparison_facts(turn, options[0], "2")
+        self.assertIn("单张大小：级牌2 高于 Q", facts)
+        self.assertIn("原有 2 张Q，实战留 2 张，对照留 1 张", facts)
+        self.assertEqual(len(options), len({tuple(p["cards"]) for p in options}))
+
+    def test_local_lesson_identifies_pair_split_and_single_card_danger(self):
+        rows = {t["turn"]: t for t in self.local["focusTurns"]}
+        def clue(number, move):
+            return teaching_point(rows[number], move, "2", self.local["partner"])
+
+        self.assertIn("保住一对 5", clue(90, {"cards": ["5H"]}))
+        self.assertIn("只剩一张", clue(102, {"cards": ["3H", "3D"], "declaredType": "pair"}))
+        self.assertEqual(clue(102, {"cards": ["8S"], "declaredType": "single"}), "")
+        self.assertIn("搭档", clue(94, {"cards": ["KC"]}))
+
+    def test_structured_reply_requires_distinct_option_and_complete_reasons(self):
+        for field, value in (("option", True), ("option", 0), ("option", 99), ("lesson", " "),
+                             ("contrast", None), ("lesson", "x" * 201), ("highlight", "false")):
+            with self.subTest(field=field, value=value):
+                report, answer = deepcopy(self.local), self.detailed_answer()
+                answer["turns"][-1][field] = value
+                with self.assertRaises(RuntimeError):
+                    apply_coaching(report, answer, structured=True)
+                self.assertEqual(report, self.local)
+
+    def test_conflicting_opinions_and_wrong_facts_are_separate(self):
+        report, answer = deepcopy(self.local), self.detailed_answer()
+        replies = {r["turn"]: r for r in answer["turns"]}
+        replies[2].update(option=2, contrast="这个动作模拟胜率更高。")
+        replies[18].update(rating="good", highlight=True, analysis="2D不如QH，QH点数更高。")
+        replies[74].update(rating="good", analysis="对手没有更大单张，7是安全牌。")
+        replies[102].update(rating="bad", analysis="你打9拆散了对9。")
+        replies[90].update(rating="good", highlight=True, contrast="改打单张5会拆对。")
+        replies[98].update(rating="bad", highlight=True)
+        apply_coaching(report, answer, structured=True)
+        rows = {t["turn"]: t for t in report["focusTurns"]}
+        for number in (2, 18, 74, 102):
+            row = rows[number]
+            self.assertIn("coaching", row["heldReview"])
+            self.assertNotIn("coaching", row)
+            self.assertEqual(row["rating"], row["ruleRating"])
+        self.assertTrue(rows[90]["coaching"]["highlight"])
+        self.assertFalse(rows[98]["coaching"]["highlight"])
+
+    @patch("urllib.request.urlopen")
+    def test_saved_coaching_rebuilds_selected_move_and_facts_from_local_evidence(self, send):
+        report, answer = deepcopy(self.local), self.detailed_answer()
+        row = report["focusTurns"][0]
+        choices = review_options(row)
+        reply = next(t for t in answer["turns"] if t["turn"] == row["turn"])
+        reply.update(rating="bad", option=2, move={"cards": ["fake"]}, contrast="另一手可省下级牌。")
+        apply_coaching(report, answer, structured=True)
+        post_check_report(report)
+        self.assertEqual(row["suggested"], choices[1])
+        self.assertEqual(row["snapshot"]["suggestedPlay"], choices[1])
+        self.assertNotEqual(row["suggested"], row["rollout"]["move"])
+        self.assertEqual(row["rollout"], self.local["focusTurns"][0]["rollout"])
+        report["analysisProvider"] = {"type": "llm", "model": "fixture", "provider": "deepseek", "reviewVersion": 2}
+        row["coaching"]["facts"] = ["fake"]
+        with TemporaryDirectory() as root:
+            path = write_html_report(report, Path(root) / "new.html")
+            reused = analyze_replay(self.replay, "u002", samples=2, reuse_review=path)
+            note = reused["focusTurns"][0]["coaching"]
+            self.assertEqual(note["move"], choices[1])
+            self.assertEqual(note["contrast"], reply["contrast"])
+            self.assertNotIn("fake", note["facts"])
+            self.assertEqual(reused["analysisProvider"]["reviewVersion"], 2)
+            row["coaching"]["move"] = {"cards": ["fake"]}
+            write_html_report(report, path)
+            with self.assertRaisesRegex(ValueError, "对照动作"):
+                saved_coaching(self.local, path)
+        send.assert_not_called()
 
     def test_hold_factual_errors_without_overriding_strategy_disagreements(self):
         report, answer = deepcopy(self.local), self.answer()
@@ -151,6 +250,9 @@ class ReplayCoachingTest(unittest.TestCase):
         turns[8]["verification"]["samples"] = 10
         self.assertEqual([p["turn"] for p in practice_picks(turns)], [2, 4, 5, 6])
         self.assertEqual(practice_picks(self.local["focusTurns"]), [])
+        turns[1]["coaching"] = {"move": {"action": "pass", "cards": []}}
+        turns[1]["rollout"]["move"] = {"action": "play", "cards": ["KC"], "declaredType": "single"}
+        self.assertNotIn(2, [p["turn"] for p in practice_picks(turns)])
 
     def test_invalid_answer_cannot_partially_modify_local_data(self):
         for problem in ("missing", "duplicate", "foreign", "empty", "wildcard", "rating", "summary"):
