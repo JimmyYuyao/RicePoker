@@ -5,110 +5,399 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>个人复盘 · RicePoker</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1517;--panel:#112123;--line:#293d3d;--text:#ecf3ee;--muted:#a4bab7;--gold:#f2cd8b;--jade:#80ddbe}
+:root{
+  color-scheme:dark;
+  --night:#0a1416; --rail:#111f22; --felt:#102e2a; --raised:#1b2d30; --line:#ffffff14;
+  --rice:#f2f5ef; --ash:#a7bab9; --quiet:#8da4a4; --gold:#efca88; --jade:#70e0b8;
+  --before:#a0b6cf; --selected:#183b35; --pad:24px; --gap:20px; --corner:18px;
+  font:14px/1.55 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--text);background:var(--bg);font-variant-numeric:tabular-nums}
-h1,h2,p{margin:0}
-h1{font-size:30px;line-height:1.3;letter-spacing:.04em}
-h2{font-size:18px}
-p,small{color:var(--muted);font-size:13px}
-.wrap{width:min(1180px,94%);margin:auto}
-.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-header{background:#0e1b1d;border-bottom:1px solid var(--line)}
-header .wrap{min-height:64px}
-.brand{font:600 23px Georgia,serif;color:var(--gold)}
-#mode{font-size:13px;color:var(--jade);background:#15312b;border-radius:6px;padding:4px 10px}
-#mode.demo{background:#3a3224;color:var(--gold)}
-.intro{margin:30px 0 21px}
-#totals{margin-top:8px}
-button,select,a{font:inherit;color:inherit;cursor:pointer}
-button,select{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 13px}
-button:hover,a:hover{color:var(--gold);border-color:var(--gold)}
+body,h1,h2,p,figure{margin:0}
+body{background:var(--night);color:var(--rice);-webkit-font-smoothing:antialiased}
+button,select,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}
+button{padding:0;background:none;border:0}
+button:disabled{opacity:.35;cursor:default}
+button:enabled:hover,a:hover{color:var(--gold)}
 :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
-#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.metric{text-align:left;padding:17px 20px;border-radius:14px}
-.metric[aria-pressed=true]{border-color:#67b99f;background:#173730;box-shadow:inset 0 3px var(--jade)}
-.metric b{font:600 32px/1.5 "Segoe UI",sans-serif;color:var(--text)}
-.metric[aria-pressed=true] b{color:var(--jade)}
-.metric small,.metric span{display:block}
-.metric small{font-size:12px}
-.metric span{font-weight:600}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px 22px;margin:16px 0}
-#definition{margin:5px 0 12px}
-#compare{font-size:13px;color:var(--gold)}
-#chart{display:flex;gap:clamp(3px,1vw,12px);padding:4px 0 0;justify-content:space-around;background:linear-gradient(transparent 49.6%,var(--line) 49.6%,var(--line) 50.4%, transparent 50.4%)}
-.col{display:flex;flex:1;flex-direction:column;align-items:center;text-decoration:none;font-size:12px;min-width:0;gap:5px}
-.col small{font-size:11px}
-.stack{display:flex;align-items:end;width:min(42px,80%);height:93px;border-radius:6px 6px 0 0;background:#192f31}
-.stack i{display:block;width:100%;border-radius:5px 5px 0 0;background:var(--jade)}
-.col.old i{background:#63858a}
-.col:hover .stack{outline:1px solid var(--gold)}
-.col.empty .stack{background:repeating-linear-gradient(135deg,#243738 0 2px,transparent 2px 7px)}
-.legend{display:flex;align-items:center;gap:15px;margin-top:12px;color:var(--muted);font-size:12px}
-.legend i{display:inline-block;width:8px;height:8px;background:var(--jade);border-radius:2px;margin-right:5px}
-.legend span:first-child i{background:#63858a}
-#tip{border-top:1px solid var(--line);margin-top:15px;padding-top:13px;color:#d8e8e4}
-table{border-collapse:collapse;width:100%;text-align:left;margin-top:12px}
-td,th{border-top:1px solid var(--line);padding:11px 5px}
-th{font-size:12px;color:var(--muted);font-weight:400}
-td:first-child{width:19%}
-td:nth-child(2),td:nth-child(3){width:15%}
-td a{display:inline-block;padding:4px 9px;color:var(--jade);background:#193631;border-radius:6px;margin:2px;text-decoration:none;font-size:13px}
-td:first-child a{color:var(--text);background:none;margin:0;padding:0}
-td:first-child a:hover{color:var(--gold)}
-td small{display:block;font-size:12px}
-#pager{margin-top:10px}
-footer{padding:0 4px 30px}
-footer p{margin:5px 0;font-size:12px}
-input{accent-color:var(--jade)}
-#blank{padding:48px 16px;text-align:center}
-@media(max-width:760px){
- #metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .metric{padding:10px 12px}
- .metric b{font-size:25px}
- .panel{padding:14px 12px}
- .intro{margin:18px 0 14px}
- h1{font-size:25px} h2{font-size:16px}
- th,td{padding:8px 2px;font-size:12px}
- td a{padding:5px 6px}
- td:first-child{width:26%}
- td:nth-child(2),th:nth-child(2){display:none}
- td:nth-child(3){width:22%}
- .col{font-size:10px}
- #chart.long .col:nth-child(even)>small,#chart.long .col>span{visibility:hidden}
- #chart.long .col>span{font-size:0}
- .legend{gap:10px}
- .row{gap:8px}
+h1,h2,b,strong{font-weight:650}
+h1{font-size:36px;letter-spacing:.04em;line-height:1.25}
+h2{font-size:18px;line-height:1.35}
+p,small{color:var(--ash);font-size:13px}
+svg{display:block}
+.icon{stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px;flex:none}
+.wrap{width:min(1200px,93%);margin:auto}
+.flex,.between,.brand,.legend,.hint,.stats,.rate,.controls,.filter,.jump{display:flex;align-items:center;gap:8px}
+.between{justify-content:space-between;gap:16px}
+.panel,dialog{background:var(--rail);border-radius:var(--corner);box-shadow:inset 0 0 0 1px var(--line)}
+.top{background:#0d1b1d;box-shadow:inset 0 -1px var(--line)}
+.top .wrap{min-height:60px}
+.brand{font:600 24px/1 Georgia,serif;color:var(--gold);letter-spacing:-.6px}
+.brand svg{width:26px}
+.crumb{border-left:1px solid var(--line);padding-left:20px;margin-left:12px;color:var(--ash);letter-spacing:.08em}
+#mode{font-size:12px;color:var(--jade);padding:4px 10px;background:#70e0b80e;border-radius:6px}
+#mode.demo{color:var(--gold);background:#efca8812}
+#mode:before{content:"";display:inline-block;width:6px;height:6px;background:currentColor;border-radius:100%;margin:0 8px 2px 0}
+#help{height:40px;color:var(--ash);margin-left:12px;font-size:13px}
+#help:hover{color:var(--rice)}
+/* The curved rail and the three court cards belong to the masthead only. */
+.mast{
+  background:radial-gradient(ellipse 52% 190% at 72% 110%,#225845,transparent),linear-gradient(112deg,#102a28,var(--felt) 50%,#0e2525);
+  box-shadow:inset 0 -1px #cfe1ba14;overflow:hidden;
 }
+.mast .wrap{position:relative;min-height:152px;display:grid;align-content:center;gap:16px}
+.mast h1,.stats{position:relative}
+.stats{gap:0;color:#c2d4cf;font-size:13px}
+.stats span{display:flex;align-items:baseline;gap:8px}
+.stats span+span:before{content:"";align-self:center;height:16px;width:1px;background:#dce4d532;margin:0 16px 0 24px}
+.stats b{font-size:22px;line-height:1.2;color:var(--rice);letter-spacing:-.4px}
+.fan{position:absolute;width:340px;height:152px;bottom:0;right:5%;pointer-events:none}
+.engraving{position:absolute;bottom:0;width:760px;left:50%;transform:translateX(-50%);color:var(--gold)}
+.fan img{position:absolute;top:24px;left:110px;width:120px;border-radius:9px;transform-origin:50% 115%;
+  transform:rotate(6deg);box-shadow:0 6px 20px #02131045,0 0 0 1px #0b161730;filter:sepia(.15) brightness(.96)}
+.fan img:first-of-type{transform:translate(-30px,14px) rotate(-25deg)}
+.fan img:nth-of-type(2){transform:translate(36px,18px) rotate(33deg)}
+main{padding:var(--gap) 0}
+.analysis{display:grid;grid-template-columns:clamp(288px,27%,320px) minmax(0,1fr);overflow:hidden}
+.habits{display:flex;flex-direction:column;padding:var(--pad) 16px 16px;box-shadow:inset -1px 0 var(--line);background:#0000000c}
+.habits .between{padding:4px 12px 0;margin-bottom:16px}
+#metrics{display:grid;grid-template-rows:repeat(4,1fr);gap:4px;flex:1}
+.metric{display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:12px;text-align:left;border-radius:12px;min-height:72px;padding:12px}
+.metric:hover{background:var(--raised)}
+.metric strong,.metric small{display:block}
+.metric strong{font-size:15px;white-space:nowrap}
+.metric small{font-size:12px;margin-top:3px}
+.metric .badge{display:grid;place-items:center;width:36px;height:36px;background:var(--raised);color:var(--ash);border-radius:10px}
+.badge .icon{width:21px;height:21px}
+.metric b{font-size:23px;letter-spacing:-.6px}
+.metric b span{font-size:.66em;margin-left:1px}
+.metric[aria-pressed=true]{background:var(--selected);color:var(--jade);box-shadow:inset 0 0 0 1px #70e0b835}
+.metric[aria-pressed=true] .badge{background:var(--jade);color:var(--felt)}
+.metric[aria-pressed=true] small{color:#acd5c7}
+.metric .missing{color:var(--quiet)}
+.trend{min-width:0;padding:var(--pad) 28px 0}
+.trend h2{white-space:nowrap}
+.select{position:relative;flex:none}
+select{appearance:none;font-size:13px;padding:7px 32px 7px 12px;border-radius:8px;background:var(--raised);border:1px solid var(--line)}
+select:hover{border-color:var(--quiet)}
+.select svg{position:absolute;right:10px;top:50%;width:14px;transform:translateY(-50%);pointer-events:none}
+#definition{margin-top:4px}
+.legend{margin:16px 0 20px;gap:24px;flex-wrap:wrap}
+.rate{color:var(--ash);gap:6px;font-size:13px}
+.rate b{color:var(--rice);font-size:18px;letter-spacing:-.4px}
+.rate small{font-size:12px;color:var(--quiet)}
+.rate:before{content:"";width:20px;border-top:3px solid var(--jade);border-radius:1px}
+#old:before{border-top:2px dashed var(--before)}
+#compare{margin-left:auto;color:var(--gold);font-size:13px}
+#compare.neutral{color:var(--ash)}
+/* Axes and each focusable link share the same plot rectangle. */
+figure{padding:4px 0 36px 44px}
+#chart{position:relative;height:152px;margin:0 4px}
+.gridline{position:absolute;width:100%;border-top:1px dashed #c6dedb20}
+.gridline:first-child{border-top-style:solid}
+.gridline small{position:absolute;right:100%;transform:translate(-12px,-55%);font-size:11px;color:var(--quiet)}
+#chart>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#chart .divide{position:absolute;left:50%;height:100%;border-left:1px dashed #c6dedb45}
+.point{position:absolute;top:0;height:100%;text-align:center;--tone:var(--jade);border-radius:4px}
+.point.old{--tone:var(--before)}
+.point:before{content:"";position:absolute;left:50%;bottom:var(--value);transform:translate(-50%,50%);border:2.5px solid var(--tone);background:var(--rail);width:6px;height:6px;border-radius:100%}
+.point.zero:before{background:var(--tone)}
+.point.missing:before{width:9px;height:2px;border:0;border-radius:2px;background:var(--quiet)}
+.point .tick{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:10px;white-space:nowrap;color:var(--ash);font-size:12px}
+.point:is(:hover,:focus-visible){background:#e7f8ed09;z-index:1}
+.point:is(:hover,:focus-visible):before{box-shadow:0 0 0 5px #c2ffea20}
+.point:is(:hover,:focus-visible) .tick{color:var(--tone)}
+.tooltip{position:absolute;bottom:var(--value);left:50%;transform:translate(-50%,-14px);width:max-content;
+  padding:8px 12px;border-radius:9px;background:#263b3d;box-shadow:0 3px 16px #0003;opacity:0;pointer-events:none;
+  font-size:13px;color:var(--rice);transition:opacity 140ms ease-out}
+.tooltip small{display:block;color:#c8dad6;font-size:12px}
+.point.start .tooltip{left:0;transform:translateY(-14px)}
+.point.end .tooltip{left:auto;right:0;transform:translateY(-14px)}
+.point:is(:hover,:focus-visible) .tooltip{opacity:1}
+.notice{display:grid;place-content:center;text-align:center;gap:6px;min-height:192px}
+.notice .jump{margin:0 auto}
+.notice>svg{height:28px;width:28px;color:var(--quiet);margin:0 auto 4px}
+.hint{border-top:1px solid var(--line);padding:14px 0;gap:12px;min-height:64px}
+.hint .icon{color:var(--gold);width:20px;height:20px}
+.hint p{color:#c1d2cf;text-wrap:pretty}
+.jump{color:var(--jade);font-weight:600;white-space:nowrap;margin-left:auto;gap:4px;font-size:13px;min-height:32px}
+.jump .icon{color:inherit;width:16px;height:16px}
+/* The log covers every hand, independently of the comparison window. */
+.log{margin-top:var(--gap);padding:0 var(--pad)}
+.log header{min-height:72px}
+#scope{color:var(--jade);margin-left:4px;font-size:13px}
+.filter{color:var(--ash);font-size:13px;cursor:pointer;min-height:40px}
+#only{appearance:none;cursor:pointer;width:32px;height:18px;border-radius:10px;background:#415458;margin:0;display:grid;align-items:center;padding:3px}
+#only:before{content:"";width:12px;height:12px;background:var(--rice);border-radius:50%;transition:transform 160ms ease-out}
+#only:checked{background:var(--jade)}
+#only:checked:before{transform:translateX(14px);background:var(--felt)}
+table{border-collapse:collapse;width:100%;text-align:left}
+td,th{padding:12px;vertical-align:middle}
+th{font-size:12px;color:var(--ash);font-weight:400;background:#ffffff08;padding-block:9px}
+th:first-child{border-radius:8px 0 0 8px}
+th:last-child{border-radius:0 8px 8px 0}
+tr+tr{border-top:1px solid var(--line)}
+tbody tr:hover{background:#ffffff03}
+td:first-child{width:16%;white-space:nowrap}
+td:nth-child(2),td:nth-child(3){width:14%}
+td:nth-child(4){width:19%}
+td:last-child{width:8%}
+td small{font-size:12px}
+.deal{display:inline-flex;align-items:center;gap:12px;font-weight:600}
+.rank{width:26px;height:36px;border-radius:4px;background:#faf3e5;color:#b32636;font:700 15px/1 Georgia,serif;display:grid;justify-items:center;align-content:center;gap:1px}
+.rank:after{content:"♥";font:12px/1 "Segoe UI Symbol",sans-serif}
+.ratio{display:flex;align-items:center;gap:12px}
+.ratio i{width:clamp(48px,6vw,88px);height:5px;border-radius:4px;background:var(--raised);overflow:hidden}
+.ratio i:before{content:"";display:block;width:var(--fill);height:100%;background:var(--jade);border-radius:inherit}
+.ratio span{white-space:nowrap}
+.turns{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.turns a{padding:4px 9px;white-space:nowrap;font-size:13px;background:#70e0b80e;color:var(--jade);border-radius:6px}
+.turns a:hover{color:var(--night);background:var(--jade)}
+td .jump{color:var(--ash);justify-content:flex-end;font-weight:400}
+#pager{padding:16px 0;border-top:1px solid var(--line)}
+.controls button,#close{border-radius:8px;display:grid;place-items:center;width:36px;height:36px;background:var(--raised)}
+#noResults{padding:32px 0;text-align:center}
+footer{padding:20px 0 8px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+footer p{color:var(--quiet);font-size:12px}
+#blank{text-align:center;padding:60px 16px}
+#blank p{margin-top:12px}
+dialog{width:min(480px,92vw);padding:var(--pad);color:var(--rice);border:0}
+dialog::backdrop{background:#020909bb}
+dl{margin:0}
+dt{margin:16px 0 4px;color:var(--jade);font-weight:600}
+dd{margin:0;color:#c5d4d1;line-height:1.7}
+dialog p{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
+@media(max-width:1080px){
+  :root{--pad:20px;--gap:16px}
+  .wrap{width:95%}
+  .fan{right:0}
+  .analysis{grid-template-columns:260px minmax(0,1fr)}
+  .habits{padding-inline:12px}
+  .metric{gap:8px;padding:10px}
+  .metric b{font-size:20px}
+  .metric strong{font-size:14px}
+  .trend{padding-inline:20px}
+  .legend{gap:8px 16px;margin-top:12px}
+  .rate{display:grid;grid-template-columns:20px auto auto;gap:0 6px}
+  .rate small{grid-column:2/-1}
+  .hint{gap:8px}
+  td,th{padding-inline:8px}
+}
+@media(max-width:880px){
+  .analysis{display:block}
+  .habits{box-shadow:inset 0 -1px var(--line);padding:16px}
+  .habits .between{padding:0 4px;margin-bottom:12px}
+  #metrics{grid-template:repeat(2,1fr)/repeat(2,minmax(0,1fr));gap:8px}
+  .metric{min-height:60px;background:#ffffff05;padding:8px 12px}
+  .metric small{margin-top:0}
+  .fan{right:-40px;transform:scale(.82);transform-origin:50% bottom}
+  .mast .wrap{min-height:132px}
+  .stats span+span:before{margin:0 8px 0 16px}
+  td:nth-child(4){width:21%}
+  td:nth-child(2),td:nth-child(3){font-size:12px;white-space:nowrap}
+  .ratio,.deal{gap:8px}
+}
+@media(min-width:641px) and (max-width:760px){
+  .fan{right:-68px;transform:scale(.62)}
+  .stats span+span:before{margin:0 4px 0 12px}
+  .ratio i{display:none}
+  td:nth-child(4){width:15%}
+}
+@media(max-width:640px){
+  :root{--pad:16px;--gap:12px;--corner:14px}
+  .wrap{width:calc(100% - 24px)}
+  .top .wrap{min-height:52px;gap:4px}
+  .brand{font-size:20px;gap:5px}
+  .brand svg{width:21px}
+  .crumb,#help span,.metric .badge{display:none}
+  #mode{font-size:11px;padding:3px 6px}
+  #mode:before{margin-right:5px}
+  #help{width:28px;justify-content:center;margin:0}
+  .mast .wrap{min-height:132px;gap:20px;padding-left:4px}
+  .fan{right:auto;left:max(196px,100% - 180px);transform:scale(.54);transform-origin:left bottom}
+  .engraving{display:none}
+  h1{font-size:28px}
+  h2{font-size:16px}
+  .stats{font-size:11px}
+  .stats span{display:grid;gap:4px;justify-items:start}
+  .stats b{font-size:20px}
+  .stats span+span:before{display:none}
+  .stats span+span{margin-left:16px}
+  .habits{padding:12px}
+  .metric{grid-template-columns:1fr auto;gap:4px;padding:8px 10px;min-height:56px;border-radius:9px}
+  .metric strong,.filter,#scope{font-size:12px}
+  .metric small{font-size:11px}
+  .metric b{font-size:17px}
+  .trend{padding:16px 16px 0}
+  #definition{font-size:12px;margin-top:8px}
+  .legend{gap:4px 12px;margin:12px 0 20px;justify-content:space-between}
+  .legend .rate{grid-template-columns:12px auto auto;gap:0 4px;font-size:12px}
+  .legend .rate b{font-size:16px}
+  .legend .rate small{font-size:11px}
+  .rate:before{width:12px}
+  #compare{font-size:12px;margin-left:0;width:100%}
+  figure{padding-left:32px}
+  #chart{height:128px}
+  .gridline small{transform:translate(-6px,-55%);font-size:10px}
+  .point .tick{font-size:11px}
+  .point:before{height:5px;width:5px;border-width:2px}
+  .hint{display:grid;grid-template-columns:20px 1fr;align-items:start;padding:12px 0;gap:4px 8px}
+  .hint .jump{grid-column:2;margin-left:0}
+  .log{padding-inline:14px}
+  .log header{min-height:60px;gap:4px}
+  .log header .flex{gap:4px}
+  .filter{gap:6px}
+  table,tbody{display:block}
+  thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+  tbody tr{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+  td:nth-child(n){padding:0;width:auto}
+  td:first-child{grid-row:1;grid-column:1}
+  td:nth-child(2){display:block;grid-row:2;grid-column:1;font-size:12px;color:var(--ash)}
+  td:nth-child(3){grid-row:2;grid-column:2;font-size:12px;color:var(--ash)}
+  td:nth-child(3):before{content:"可选 "}
+  td:nth-child(4){grid-row:1;grid-column:2;font-size:13px}
+  td:nth-child(5){grid-column:1/-1;grid-row:3}
+  td:last-child{grid-row:1;grid-column:3}
+  .turns a{padding:6px 10px}
+  .ratio{gap:6px}
+  .deal{gap:8px}
+  #pager small{font-size:12px}
+  footer{gap:4px;text-align:center}
+}
+@media(max-width:380px){
+  .fan{left:max(184px,100% - 144px);transform:scale(.44)}
+  .brand{font-size:17px}
+  .brand svg{width:18px}
+  #mode{white-space:nowrap;letter-spacing:-.3px;padding-inline:5px}
+  #mode:before{display:none}
+  .top .flex{gap:4px}
+  .stats span+span{margin-left:12px}
+  .metric{gap:0 4px;padding:6px 8px}
+  .metric>span:not(.badge){display:contents}
+  .metric strong{grid-column:1/-1}
+  .metric b{font-size:15px}
+  .ratio i,#scope{display:none}
+  .legend{column-gap:4px}
+  .legend .rate{font-size:11px}
+  .legend .rate b{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header><div class="wrap row"><span class="brand">♠ RicePoker</span><span id="mode">本机记录 · 离线</span></div></header>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol viewBox="0 0 24 24" id="arrow"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  <symbol viewBox="0 0 24 24" id="pass"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/></symbol>
+  <symbol viewBox="0 0 24 24" id="partner"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3.5 3.5 0 0 1 0 6.6M18 15q4 1 4 5"/></symbol>
+  <symbol viewBox="0 0 24 24" id="finish"><path d="M5 21V4m0 1q3-3 7-1t7 0v10q-3 2-7 0t-7 1"/></symbol>
+  <symbol viewBox="0 0 24 24" id="flag"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M10.5 7v4m0 3v.1"/></symbol>
+</svg>
+<header class="top">
+  <div class="wrap between">
+    <div class="flex">
+      <div class="brand">
+        <svg viewBox="0 0 32 36" aria-hidden="true">
+          <path fill="currentColor" d="M16 1C13 6 1 12 1 20a8 8 0 0 0 13 6c-.2 3-1.6 6-4 8h12c-2.4-2-3.8-5-4-8a8 8 0 0 0 13-6C31 12 19 6 16 1"/>
+          <path fill="#142321" d="M16 8q-4 4 0 8 4-4 0-8m-6 6q0 5 5 6 0-5-5-6m12 0q0 5-5 6 0-5 5-6m-12 6q0 5 5 6 0-5-5-6m12 0q0 5-5 6 0-5 5-6"/>
+        </svg>RicePoker
+      </div>
+      <span class="crumb">掼蛋 · 人机对局</span>
+    </div>
+    <div class="flex">
+      <span id="mode">本机记录 · 离线</span>
+      <button class="flex" id="help" aria-label="统计说明" aria-haspopup="dialog">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14m0 3v.1"/></svg>
+        <span>统计说明</span>
+      </button>
+    </div>
+  </div>
+</header>
+<div class="mast">
+  <div class="wrap">
+    <div class="fan" aria-hidden="true">
+      <svg class="engraving" viewBox="0 0 760 152" fill="none">
+        <defs>
+          <linearGradient id="foil"><stop stop-color="currentColor" stop-opacity="0"/><stop offset=".32" stop-color="currentColor" stop-opacity=".56"/><stop offset=".7" stop-color="currentColor" stop-opacity=".56"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+          <path id="star" fill="currentColor" d="M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10"/>
+        </defs>
+        <g stroke="url(#foil)">
+          <ellipse cx="380" cy="222" rx="378" ry="175"/>
+          <ellipse cx="380" cy="222" rx="364" ry="168" opacity=".45"/>
+          <ellipse cx="380" cy="222" rx="355" ry="163" stroke-dasharray="1 7"/>
+        </g>
+        <use href="#star" x="180" y="96"/><use href="#star" transform="translate(228 40) scale(.6)"/>
+        <use href="#star" x="556" y="49"/><use href="#star" transform="translate(595 104) scale(.65)"/>
+      </svg>
+      <img alt="" src="__CARD_AS__"><img alt="" src="__CARD_QH__"><img alt="" src="__CARD_KS__">
+    </div>
+    <h1>个人复盘</h1>
+    <div class="stats"><span><b id="total"></b>已完成副数</span><span><b id="choices"></b>可选决策</span><span><b id="forced"></b>只能过牌</span></div>
+  </div>
+</div>
 <main class="wrap">
-  <div class="row intro"><div><h1>个人复盘</h1><p id="totals"></p></div>
-  <label id="window">对比范围　<select id="period" aria-label="每段对比副数"></select></label></div>
-  <section class="panel" id="blank" hidden><h2>还没有可统计的对局</h2><p>完成人机对局并保存后，再打开个人复盘。</p></section>
-  <div id="content">
-    <nav id="metrics" aria-label="选择观察指标"></nav>
-    <section class="panel" aria-live="polite">
-      <div class="row"><h2 id="title"></h2><span id="compare"></span></div>
-      <p id="definition"></p>
-      <div id="chart"></div>
-      <div class="legend"><span id="old"><i></i>前段</span><span><i></i>近期</span><span>斜纹表示没有机会</span></div>
-      <p id="tip"></p>
-    </section>
-    <section class="panel">
-      <div class="row"><h2 id="log">逐副回看</h2><label><input type="checkbox" id="only"> 只看有记录的牌局</label></div>
-      <table>
-        <thead><tr><th>牌局 / 日期</th><th>可选决策</th><th>次数 / 机会</th><th>点击手号回看</th></tr></thead>
+  <section class="panel" id="blank" hidden><h2>还没有可统计的对局</h2><p>在「人机掼蛋」完成一副牌并保存，再打开个人复盘。</p></section>
+  <div id="content" hidden>
+    <div class="panel analysis">
+      <section class="habits">
+        <div class="between"><h2>打法指标</h2><small id="recent"></small></div>
+        <nav id="metrics" aria-label="选择观察指标"></nav>
+      </section>
+      <section class="trend" aria-labelledby="title">
+        <div class="between">
+          <h2 id="title"></h2>
+          <label class="select">
+            <select id="period" aria-label="每段对比副数"></select>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </label>
+        </div>
+        <p id="definition"></p>
+        <div class="legend" aria-live="polite" aria-atomic="true">
+          <div class="rate" id="old"></div><div class="rate" id="now"></div>
+          <span id="compare"></span>
+        </div>
+        <figure id="plot" aria-label="逐副趋势，选择任意一副打开复盘"><div id="chart"></div></figure>
+        <div class="notice" id="single" hidden></div>
+        <div class="notice" id="noChances" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16h18M7 14l4-5 4 3 6-8"/></svg>
+          <b>这段时间没有相关机会</b><p>可以切换指标，或在下方查看其他牌局。</p>
+        </div>
+        <div class="hint">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17c0-3-4-3-4-8a7 7 0 1 1 14 0c0 5-4 5-4 8zM10 21h4M12 17v-6m-2-2 2 2 2-2"/></svg>
+          <p id="tip"></p><a class="jump" id="example"></a>
+        </div>
+      </section>
+    </div>
+    <section class="panel log">
+      <header class="between">
+        <div class="flex"><h2>逐副回看</h2><span id="scope"></span></div>
+        <label class="filter"><input type="checkbox" id="only" role="switch">只看发生过的牌局</label>
+      </header>
+      <table id="records" aria-label="全部牌局">
+        <thead><tr><th>牌局 / 级牌</th><th>保存日期</th><th>可选决策</th><th>次数 / 机会</th><th>对应手号</th><th aria-label="整副回看"></th></tr></thead>
         <tbody id="games"></tbody>
       </table>
-      <div id="pager" class="row"><small id="range"></small><div><button id="prev">上一页</button> <button id="next">下一页</button></div></div>
+      <p id="noResults" hidden></p>
+      <div id="pager" class="between">
+        <small id="range" aria-live="polite"></small>
+        <div class="controls"><button id="prev" aria-label="上一页"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button id="next" aria-label="下一页"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
+      </div>
     </section>
   </div>
-  <footer><p id="skipped"></p><p>按场次保存时间和副号排序。比例按机会总数计算。规则标记只是回看线索，牌况和搭档都会影响选择。</p></footer>
+  <footer><p id="skipped"></p></footer>
 </main>
+<dialog id="guide" aria-labelledby="helpTitle">
+  <div class="between"><h2 id="helpTitle">统计说明</h2><form method="dialog"><button id="close" aria-label="关闭"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></form></div>
+  <dl>
+    <dt>哪些牌局会计入？</dt><dd>只汇总本机已完成的真人南座牌局，按场次保存时间和副号排序，重复记录只算一次。</dd>
+    <dt>如何比较前后两段？</dt><dd>从最新一副往前取两段相同副数的记录。每段比例等于发生次数除以机会总数。变化按未取整的比例计算，单位为百分点。</dd>
+    <dt>怎样读图？</dt><dd>虚线是前段，实线是近期。实心零点表示有机会但未发生，短横线表示没有机会。点击图上的副号或圆点，打开该副首次发生的回合。未发生时打开整副。</dd>
+    <dt>怎样回看其他副？</dt><dd>下方列表涵盖全部牌局。点击手号就能跳回当时的牌桌，打开筛选后只保留出现过所选行为的牌局。</dd>
+  </dl>
+  <p>频率变化也受起手牌、搭档和对手影响。规则标记只提供回看线索，不能直接衡量水平。</p>
+</dialog>
 <script id="history-data" type="application/json">__HISTORY_JSON__</script>
 <script>
 "use strict";
@@ -121,8 +410,8 @@ function el(parent,tag,value="",cls=""){
   node.className=cls;node.textContent=value;parent.append(node);return node;
 }
 const defs={
-  pass:["主动过牌","能合法接牌时，选择过牌的比例。包括搭档在前的回合，排除只能过牌的情况。","先看上一手由谁打出，再看过牌能否让搭档保有牌权。"],
-  partner:["接过搭档的牌","搭档尚未出完、当前牌最大且自己能接时，实际压过搭档的比例。","回看接牌后是否有机会一手出完，或有必要先压住即将出完的对手。"],
+  pass:["主动过牌","有牌能接时选择过牌的比例，包含搭档在前的回合。","先看上一手由谁打出，再看过牌能否让搭档保有牌权。"],
+  partner:["接过搭档的牌","搭档的牌最大且尚未出完时，你能接并选择压过搭档的比例。","接牌后能否一手出完？当时是否需要压住快要出完的对手？"],
   finish:["能走未走","有多种打法且可以一次出完时，选择留下手牌的比例。","留牌前先核对能否一次出完，再判断留牌对搭档的收益。"],
   flag:["规则建议回看","全部可选决策中，本地规则建议复查的比例。唯一合法动作不参加评分。","对照规则建议和实战，检查换牌会怎样影响剩余牌型。"]
 };
@@ -135,75 +424,229 @@ function aggregate(list,k){
 }
 let metric="pass",page=0;
 const perPage=10;
+
+const ns="http://www.w3.org/2000/svg";
+function svg(parent,tag,attrs){
+  const node=document.createElementNS(ns,tag);
+  for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
+  parent.append(node);
+  return node;
+}
+function icon(parent,id){
+  const node=svg(parent,"svg",{class:"icon","aria-hidden":"true",viewBox:"0 0 24 24"});
+  svg(node,"use",{href:"#"+id});
+}
+function linkTo(h){
+  const turn=h.events[metric].turns[0];
+  return h.file+(turn==null?"":"#turn-"+turn);
+}
+function showRate(id,label,summary){
+  const item=get(id);
+  item.replaceChildren(label);
+  el(item,"b",summary.rate);
+  el(item,"small",summary.total?summary.count+" / "+summary.total+" 次":"无机会");
+}
 function draw(){
   const span=Number(get("period").value);
-  const recent=hands.slice(-span),before=hands.slice(-span*2,-span);
-  const items=get("metrics");
-  items.replaceChildren();
-  for(const [key,desc] of Object.entries(defs)){
+  const recent=hands.slice(-span),before=hands.slice(-2*span,-span);
+  text("recent","近 "+span+" 副");
+  for(const button of get("metrics").children){
+    const key=button.dataset.key;
     const current=aggregate(recent,key);
-    const b=el(items,"button","","metric");
-    b.setAttribute("aria-pressed",String(key===metric));
-    el(b,"span",desc[0]);el(b,"b",current.rate);
-    el(b,"small","最近 "+span+" 副　"+current.count+" / "+current.total+" 次");
-    b.onclick=()=>{metric=key;page=0;draw();get("metrics").children[Object.keys(defs).indexOf(key)].focus({preventScroll:true});};
+    button.setAttribute("aria-pressed",String(key===metric));
+    button.querySelector("small").textContent=current.total?current.count+" / "+current.total+" 次":"无机会";
+    const value=button.querySelector("b");
+    value.classList.toggle("missing",!current.total);
+    value.textContent=current.rate.replace("%","");
+    if(current.total)el(value,"span","%");
   }
   const a=aggregate(before,metric),b=aggregate(recent,metric);
-  text("title",defs[metric][0]+" · 逐副比例");
-  text("definition",defs[metric][1]);
-  text("tip",defs[metric][2]);
-  let trend="记录不足，暂不比较";
-  if(a.total&&b.total){
-    const d=Number((100*(b.count/b.total-a.count/a.total)).toFixed(1));
-    trend="前 "+span+" 副 "+a.rate+" → 近 "+span+" 副 "+b.rate+"　"+(d===0?"持平":(d>0?"+":"")+d+" 个百分点");
-  }else if(before.length)trend="有一段没有机会，暂不比较";
-  text("compare",trend);
-  const plot=get("chart");plot.replaceChildren();plot.classList.toggle("long",before.length+recent.length>10);
+  const [name,description,tip]=defs[metric];
+  text("title",name+"趋势");
+  text("definition",description);
+  text("tip",tip);
   get("old").hidden=!before.length;
-  for(const h of before.concat(recent)){
-    const e=h.events[metric],v=e.turns.length;
-    const column=el(plot,"a","","col"+(h.num<=hands.length-span?" old":"")+(!e.chances?" empty":""));
-    column.href=h.file+(v?"#turn-"+e.turns[0]:"");
-    column.title="第 "+h.num+" 副 · "+v+" / "+e.chances;
-    column.setAttribute("aria-label",column.title);
-    el(column,"span",pct(v,e.chances));
-    el(el(column,"div","","stack"),"i").style.height=e.chances?100*v/e.chances+"%":"0";
-    el(column,"small",h.num);
+  if(before.length)showRate("old","前 "+span+" 副",a);
+  showRate("now","近 "+span+" 副",b);
+  get("compare").classList.toggle("neutral",!a.total||!b.total);
+  let trend="只有一副，暂不比较";
+  if(before.length){
+    if(!a.total&&!b.total)trend="两段均无机会";
+    else if(!a.total||!b.total)trend=(a.total?"近期":"前段")+"无机会，暂不比较";
   }
+  if(a.total&&b.total){
+    const diff=Number((100*(b.count/b.total-a.count/a.total)).toFixed(1));
+    trend=diff===0?"与前段持平":(diff>0?"上升 ":"下降 ")+Math.abs(diff)+" 个百分点";
+  }
+  text("compare",trend);
+  const series=before.concat(recent);
+  const example=series.slice().reverse().find(h=>h.events[metric].turns.length);
+  const jump=get("example");
+  jump.hidden=!example||series.length===1;
+  if(example){
+    jump.href=linkTo(example);
+    jump.textContent="看第 "+example.num+" 副 · 第 "+example.events[metric].turns[0]+" 手";
+    icon(jump,"arrow");
+  }
+  drawChart(series,before.length);
   drawTable();
+}
+
+// Draw in percentages. Null is a gap, never an inferred zero.
+function drawChart(series,split){
+  const plot=get("chart");
+  plot.replaceChildren();
+  const values=series.map(h=>{
+    const e=h.events[metric];
+    return e.chances?100*e.turns.length/e.chances:null;
+  });
+  const empty=values.every(v=>v===null);
+  const single=get("single");
+  single.hidden=series.length!==1;
+  get("plot").hidden=empty||!single.hidden;
+  get("noChances").hidden=!empty||!single.hidden;
+  if(!single.hidden){
+    const h=series[0],e=h.events[metric];
+    single.replaceChildren();
+    el(single,"b","第 "+h.num+" 副 · 打 "+h.level);
+    el(single,"p",e.chances?"共 "+e.chances+" 次机会，「"+defs[metric][0]+"」发生 "+e.turns.length+" 次。":"本副没有相关机会。");
+    const open=el(single,"a",e.turns.length?"回看第 "+e.turns[0]+" 手":"回看整副","jump");
+    open.href=linkTo(h);
+    icon(open,"arrow");
+    return;
+  }
+  if(empty)return;
+  const max=Math.max(...values);
+  const ceiling=[10,20,40,60,80,100].find(n=>n>=max);
+  const steps=ceiling===10?2:(ceiling===60?3:4);
+  for(let i=0;i<=steps;i++){
+    const line=el(plot,"div","","gridline");
+    line.style.bottom=100*i/steps+"%";
+    el(line,"small",ceiling*i/steps+"%");
+  }
+  const width=100/series.length;
+  const x=i=>(i+.5)*width;
+  const height=i=>values[i]===null?0:100*values[i]/ceiling;
+  const surface=svg(plot,"svg",{viewBox:"0 0 100 100",preserveAspectRatio:"none","aria-hidden":"true"});
+  const gradients=svg(surface,"defs",{});
+  if(split)el(plot,"div","","divide");
+  for(const [start,end,color] of [[0,split,"before"],[split,series.length,"jade"]]){
+    const tone="var(--"+color+")";
+    const fade=svg(gradients,"linearGradient",{id:color,x1:0,x2:0,y1:0,y2:1});
+    svg(fade,"stop",{offset:0,"stop-color":tone,"stop-opacity":color==="before" ? .18 : .34});
+    svg(fade,"stop",{offset:1,"stop-color":tone,"stop-opacity":.015});
+    let points=[];
+    for(let i=start;i<end;i++){
+      if(values[i]!==null)points.push([x(i),100-height(i)]);
+      if(i+1<end&&values[i+1]!==null)continue;
+      if(points.length>1){
+        svg(surface,"polygon",{points:[...points,[points.at(-1)[0],100],[points[0][0],100]].join(" "),fill:"url(#"+color+")"});
+        svg(surface,"polyline",{points:points.join(" "),stroke:tone,"stroke-width":2.5,"stroke-linejoin":"round",
+          "stroke-linecap":"round","vector-effect":"non-scaling-stroke","stroke-dasharray":color==="before"?"6 6":"none",fill:"none"});
+      }
+      points=[];
+    }
+  }
+  series.forEach((h,i)=>{
+    const e=h.events[metric],v=e.turns.length;
+    const point=el(plot,"a","","point");
+    point.classList.toggle("old",i<split);
+    point.classList.toggle("missing",!e.chances);
+    point.classList.toggle("zero",!!e.chances&&!v);
+    if(x(i)<25)point.classList.add("start");
+    if(x(i)>75)point.classList.add("end");
+    point.style.left=i*width+"%";
+    point.style.width=width+"%";
+    point.style.setProperty("--value",height(i)+"%");
+    point.href=linkTo(h);
+    const label="第 "+h.num+" 副";
+    const info=e.chances?v+" / "+e.chances+" 次 · "+pct(v,e.chances):"没有机会";
+    const target=v?"查看第 "+e.turns[0]+" 手":"查看整副";
+    point.setAttribute("aria-label",label+"，"+info+"，"+target);
+    el(point,"span",h.num,"tick");
+    const detail=el(point,"span",label+" · "+target,"tooltip");
+    el(detail,"small",info);
+  });
+  fitTicks();
+}
+function fitTicks(){
+  const points=get("chart").querySelectorAll(".point");
+  if(!points.length)return;
+  const step=Math.ceil((8+7*String(hands.length).length)/Math.max(1,points[0].offsetWidth));
+  points.forEach((p,i)=>p.querySelector(".tick").hidden=(points.length-1-i)%step!==0);
 }
 function drawTable(){
   const list=hands.filter(h=>!get("only").checked||h.events[metric].turns.length).reverse();
-  const body=get("games");body.replaceChildren();
-  text("log","逐副回看 · "+defs[metric][0]);
+  const body=get("games");
+  body.replaceChildren();
+  text("scope",defs[metric][0]);
+  get("records").hidden=get("pager").hidden=!list.length;
+  get("noResults").hidden=!!list.length;
+  text("noResults","没有出现过「"+defs[metric][0]+"」，关闭筛选可查看所有牌局。");
   for(const h of list.slice(page*perPage,(page+1)*perPage)){
-    const e=h.events[metric];
-    const row=el(body,"tr"),label=el(row,"td");
-    el(label,"a","第 "+h.num+" 副 · 打 "+h.level).href=h.file;
-    el(label,"small",h.day);
-    el(row,"td",h.choices+" 手");el(row,"td",e.chances?e.turns.length+" / "+e.chances:"—");
-    const links=el(row,"td");
-    for(const n of e.turns)el(links,"a","第 "+n+" 手").href=h.file+"#turn-"+n;
+    const e=h.events[metric],label="第 "+h.num+" 副";
+    const row=el(body,"tr");
+    const deal=el(el(row,"td"),"a","","deal");
+    deal.href=h.file;
+    deal.setAttribute("aria-label",label+"，打 "+h.level);
+    el(deal,"span",h.level,"rank");
+    el(deal,"span",label);
+    el(row,"td",h.day);
+    el(row,"td",h.choices+" 手");
+    const ratio=el(el(row,"td"),"div","","ratio");
+    if(e.chances){
+      el(ratio,"i").style.setProperty("--fill",100*e.turns.length/e.chances+"%");
+      el(ratio,"span",e.turns.length+" / "+e.chances);
+    }else el(ratio,"small","—");
+    const links=el(el(row,"td"),"div","","turns");
+    for(const n of e.turns){
+      const turn=el(links,"a","第 "+n+" 手");
+      turn.href=h.file+"#turn-"+n;
+      turn.setAttribute("aria-label",label+"，第 "+n+" 手");
+    }
     if(!e.turns.length)el(links,"small",e.chances?"未发生":"没有机会");
+    const open=el(el(row,"td"),"a","整副","jump");
+    open.href=h.file;
+    open.setAttribute("aria-label","查看整副，第 "+h.num+" 副");
+    icon(open,"arrow");
   }
-  text("range",list.length?"第 "+(page+1)+" / "+Math.ceil(list.length/perPage)+" 页　共 "+list.length+" 副":"当前筛选下没有记录");
-  get("prev").disabled=page===0;get("next").disabled=(page+1)*perPage>=list.length;
+  text("range","共 "+list.length+" 副　·　第 "+(page+1)+" / "+Math.ceil(list.length/perPage)+" 页");
+  get("prev").disabled=page===0;
+  get("next").disabled=(page+1)*perPage>=list.length;
 }
 function init(){
   if(data.demo){text("mode","演示数据 · 非个人记录");get("mode").classList.add("demo");}
-  text("totals",hands.length+" 副已完成　·　"+sum(hands,"choices")+" 次可选决策　·　"+sum(hands,"forced")+" 次只能过牌");
+  get("help").onclick=()=>get("guide").showModal();
+  text("total",hands.length);
+  text("choices",sum(hands,"choices"));
+  text("forced",sum(hands,"forced"));
   const x=data.excluded;
   text("skipped","已排除　重复 "+(x.duplicate||0)+"　非人机或来源不符 "+(x.other||0)+"　未完成 "+(x.unfinished||0)+"　无效 "+(x.invalid||0));
-  get("blank").hidden=!!hands.length;get("content").hidden=get("window").hidden=!hands.length;
+  get("blank").hidden=!!hands.length;
+  get("content").hidden=!hands.length;
   if(!hands.length)return;
   const n=Math.min(10,Math.max(1,Math.floor(hands.length/2)));
   for(const m of [...new Set([1,3,5,n])].filter(m=>m<=n).sort((a,b)=>a-b)){
     const option=el(get("period"),"option",hands.length===1?"仅 1 副":"每段 "+m+" 副");
-    option.value=m;option.selected=m===n;
+    option.value=m;
+    option.selected=m===n;
+  }
+  get("period").disabled=hands.length===1;
+  for(const [key,[label]] of Object.entries(defs)){
+    const button=el(get("metrics"),"button","","metric");
+    button.dataset.key=key;
+    icon(el(button,"span","","badge"),key);
+    const desc=el(button,"span");
+    el(desc,"strong",label);
+    el(desc,"small");
+    el(button,"b");
+    button.onclick=()=>{metric=key;page=0;draw();};
   }
   get("period").onchange=draw;
   get("only").onchange=()=>{page=0;drawTable();};
-  get("prev").onclick=()=>{page--;drawTable();};get("next").onclick=()=>{page++;drawTable();};
+  get("prev").onclick=()=>{page--;drawTable();};
+  get("next").onclick=()=>{page++;drawTable();};
+  window.addEventListener("resize",fitTicks);
   draw();
 }
 init();

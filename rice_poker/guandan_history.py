@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import hashlib
 import json
@@ -93,6 +94,16 @@ def generate(source: Path, output: Path, *, demo: bool = False) -> dict:
     data = {"hands": records, "excluded": dict(excluded), "demo": demo}
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     html = TEMPLATE.read_text(encoding="utf-8").replace("__HISTORY_JSON__", payload)
+    # Embed only the decorative court cards so a copied index stays self-contained.
+    for card in ("AS", "QH", "KS"):
+        face = PROJECT_ROOT / "assets" / "poker_cards" / f"{card}.jpg"
+        try:
+            encoded = base64.b64encode(face.read_bytes()).decode("ascii")
+        except OSError:
+            attr = "hidden"
+        else:
+            attr = f'src="data:image/jpeg;base64,{encoded}"'
+        html = html.replace(f'src="__CARD_{card}__"', attr)
     (output / "index.html").write_text(html, encoding="utf-8")
     return data
 

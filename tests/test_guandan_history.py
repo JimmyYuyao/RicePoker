@@ -1,4 +1,6 @@
+import base64
 import json
+import re
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -24,6 +26,30 @@ def finished(seed):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_standalone_history_with_and_without_court_cards(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            dest = root / "history"
+            for demo in (False, True):
+                with self.subTest(demo=demo):
+                    result = generate(root, dest, demo=demo)
+                    page = (dest / "index.html").read_text(encoding="utf-8")
+                    payload = page.split('type="application/json">', 1)[1].split("</script>", 1)[0]
+                    self.assertEqual(result, {"hands": [], "excluded": {}, "demo": demo})
+                    self.assertEqual(json.loads(payload), result)
+                    images = re.findall(r'<img [^>]*src="([^"]*)"', page)
+                    self.assertEqual(len(images), 3)
+                    for src in images:
+                        self.assertTrue(src.startswith("data:image/jpeg;base64,"))
+                        content = base64.b64decode(src.split(",", 1)[1], validate=True)
+                        self.assertTrue(content.startswith(b"\xff\xd8"))
+                    self.assertNotIn(folder, page)
+            with patch("rice_poker.guandan_history.PROJECT_ROOT", root):
+                self.assertEqual(generate(root, dest)["hands"], [])
+                page = (dest / "index.html").read_text(encoding="utf-8")
+                self.assertNotIn("__CARD_", page)
+                self.assertNotIn("data:image/jpeg", page)
+
     def test_opportunities_ignore_forced_pass_and_forced_finish(self):
         def turn(n, *, count=2, partner=False, missed=False, action="play", left=3):
             return {"legalCount": count, "turn": n, "partnerAhead": partner,
