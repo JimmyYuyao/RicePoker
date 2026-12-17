@@ -15,7 +15,6 @@ from .guandan_replay_agent import (
     PROJECT_ROOT, analyze_replay, asset_base_for_output, decision_metrics, write_html_report,
 )
 from .guandan_scorenet import ScoreNet
-from .guandan_rollout import simulate_report
 from .guandan_table import team_map
 
 SEATS = dict(zip(team_map(PLAYERS), ("南", "东", "北", "西")))
@@ -106,12 +105,10 @@ def build_table(replay: dict, policy: str, directory: Path, samples: int = 0) ->
     scopes, all_turns = {}, []
     title = "ScoreNet 自对弈" if policy == "scorenet" else "随机自对弈"
     for uid, seat in SEATS.items():
-        report = analyze_replay(replay, uid)
+        report = analyze_replay(replay, uid, samples=samples)
         turns = report["focusTurns"]
         for turn in turns:
-            shadow = replay["shadow"].get(str(turn["turn"]))
-            if shadow:
-                turn["shadow"] = shadow
+            if turn.get("shadow"):
                 result = replay["terminalResults"].get(str(turn["turn"]))
                 if result:
                     turn["shadowResult"] = result
@@ -123,7 +120,6 @@ def build_table(replay: dict, policy: str, directory: Path, samples: int = 0) ->
                         f"原局 {actual['winnerTeam']} 队升 {actual['upgrade']} 级。"
                     )
         report["comparison"] = {"title": title, "seat": seat, "policy": policy}
-        simulate_report(replay, report, samples)
         path = write_html_report(report, directory / f"{policy}-{uid}.html")
         scopes[uid] = {**report["decisions"], "file": path.name}
         all_turns.extend(turns)

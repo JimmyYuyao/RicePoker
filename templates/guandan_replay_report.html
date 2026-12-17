@@ -172,7 +172,39 @@ details p{padding:8px 0 0;line-height:1.75}
 .chartFoot{margin-top:4px;min-height:29px}
 #jumpGain{font-size:12px;color:var(--gold);min-height:32px}
 #jumpGain svg{height:14px}
-#summary{line-height:1.8;margin-top:8px}
+#summary{line-height:1.8;margin:8px 0;color:#c9d9d6}
+#practice{display:flex;align-items:center;gap:6px;margin:0 0 var(--gutter);padding:8px 12px;background:#102123;border:1px solid var(--border);border-radius:12px}
+#practice h2{font-size:14px;margin:0 14px 0 6px}
+#practice button{flex:1;min-height:36px;padding:6px 10px;border-radius:7px;font-size:13px;color:#b9ccca;display:flex;align-items:center;justify-content:center;gap:10px}
+#practice b{color:var(--jade);font-weight:600}
+#practice button[aria-current=true]{color:var(--rice);background:#20413e;box-shadow:inset 0 0 0 1px #72c2aa66}
+#practice button:last-child b{color:var(--gold)}
+#policyPanel{margin:14px 0;padding:14px;border:1px solid #3e5353;background:#172a2d;border-radius:12px}
+#policyPanel select{font:inherit;font-size:12px;max-width:48%;border:1px solid #455b59;border-radius:6px;padding:4px;background:#132326;color:var(--rice)}
+#policyPanel table{width:100%;border-collapse:collapse;font-size:12px;text-align:right;margin:10px 0}
+#policyPanel th{font-weight:500;color:var(--ash)}
+#policyPanel tr>*:first-child{text-align:left}
+#policyPanel td,#policyPanel th{padding:6px 0;border-bottom:1px solid var(--line)}
+#policyPanel b{font-size:13px}
+#policyPanel small{display:block;line-height:1.6;margin-top:5px}
+#verifyBox{margin-top:14px;padding:12px 14px;border-radius:10px;background:#112423;border:1px solid #2d4843;font-size:13px;line-height:1.65}
+#verifyBox strong{color:var(--jade)}
+#verifyBox.caution strong,#heldNote summary{color:var(--gold)}
+#verifyDetail{font-size:12px;color:#b3c5c3;display:block;margin-top:5px}
+#verifyLine{margin-top:4px}
+@media(max-width:830px){
+  #practice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:5px}
+  #practice h2{display:none}
+  #practice button{padding:5px 0;gap:5px;font-size:12px}
+}
+#coachModel{font-size:12px;color:var(--jade);overflow-wrap:anywhere}
+#coachInfo{margin-top:10px;color:var(--ash);font-size:12px}
+#coachInfo span{color:var(--gold)}
+#crossCheck{margin:8px 0;padding:8px 10px;border-left:2px solid var(--gold);color:var(--gold);font-size:13px;line-height:1.65;background:#f0cb8809}
+#revised{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+#revised button{font-size:13px;min-height:36px;padding:0 10px;border-radius:8px;background:var(--control);color:var(--gold)}
+#revised button[aria-current=true]{background:var(--gold);color:var(--night)}
+#revised button:hover{box-shadow:inset 0 0 0 1px var(--gold)}
 footer{margin:16px 0 24px;gap:8px;flex-wrap:wrap}
 footer details{max-width:100%}
 footer .keys{display:flex;gap:6px;align-items:center}
@@ -341,6 +373,7 @@ dialog::backdrop{background:#020b0bc4}
     </div></div>
     <div id="stats"></div>
   </div>
+  <nav id="practice" aria-label="本局练习" hidden><h2>先看这几手</h2></nav>
   <p class="panel" id="empty" hidden>本座尚未行动，暂无回合可复盘。</p>
   <div class="workspace" id="workspace">
     <aside class="panel history" aria-label="自己的出手列表">
@@ -390,22 +423,43 @@ dialog::backdrop{background:#020b0bc4}
         </div>
         <div class="between chartFoot"><small id="method"></small><button class="flex" id="jumpGain"></button></div>
       </section>
-      <section class="panel trend" id="overview" hidden><h2>本座概览</h2><p class="muted" id="summary"></p></section>
+      <section class="panel trend" id="overview" hidden>
+        <div class="between"><h2 id="overviewTitle">本座概览</h2><span id="coachModel"></span></div>
+        <p class="muted" id="summary"></p>
+        <div id="revised" hidden></div>
+      </section>
     </div>
     <aside class="insights">
       <section class="panel analysis">
-        <div class="between"><h2 class="flex"><span data-icon="bulb"></span>决策分析</h2><span id="verdict"></span></div>
+        <div class="between"><h2 class="flex"><span data-icon="bulb"></span><span id="analysisTitle">决策分析</span></h2><span id="verdict"></span></div>
+        <div id="coachInfo" hidden></div>
         <p id="explain"></p>
+        <div id="crossCheck" hidden></div>
+        <details id="heldNote" hidden><summary>查看未采用的模型原文</summary><p id="heldText"></p></details>
         <div id="impact" hidden></div>
+        <section id="policyPanel" hidden>
+          <div class="between"><h3>换个 AI 续打</h3><select id="policyPicker" aria-label="跳至策略对照手号"></select></div>
+          <div id="policyResult" hidden>
+            <table><thead><tr><th>续局</th><th>实战</th><th>备选</th><th>换牌差值</th></tr></thead><tbody id="policyRows"></tbody></table>
+            <b id="policyFinding"></b>
+          </div>
+          <small id="policyMethod"></small>
+        </section>
         <div id="estimate" hidden>
-          <div class="between"><h3>分支胜率</h3><small id="sampleSize"></small></div>
+          <div class="between"><h3 id="oddsTitle">分支胜率</h3><small id="sampleSize"></small></div>
           <div id="odds" class="odds"></div><div id="delta"></div>
+          <div id="verifyBox" hidden>
+            <div class="between"><strong id="verifyHeadline"></strong><small id="verifySize"></small></div>
+            <p id="verifyLine"></p>
+            <span id="verifyDetail"></span>
+          </div>
           <details><summary>模拟如何计算</summary>
+            <p id="verifyHelp" hidden>初测和复验分开抽牌，每批内的实战与备选共享余牌。两批同向只表示观察到的差值同号。复验数据留在本地。首屏按两批中较小的差距选择示例，抽样无法证明最优解。</p>
             <p>保留本座手牌和已出牌，按各座余牌数随机分配未见牌。两种动作使用相同样本，此后由本地规则策略续打到终局。净升级按本队升级为正、对方升级为负计算。</p>
             <p>各手独立抽样，未根据其他玩家的打法推测牌力。小样本可能波动，曲线只比较当手的模拟结果。金色标记对应各手的备选动作。</p>
           </details>
         </div>
-        <details id="ruleNote"><summary>查看规则参考</summary><p id="ruleText"></p></details>
+        <details id="ruleNote"><summary id="ruleLabel">查看规则参考</summary><p id="ruleText"></p></details>
       </section>
       <section class="panel recorder">
         <div class="between"><h2 class="flex"><span data-icon="grid"></span>记牌器</h2><small>不含本座手牌</small></div>
@@ -464,6 +518,9 @@ const highlights=turns.filter(marked);
 const simulated=turns.length>0&&turns.every(t=>t.rollout?.samples);
 let index=0, onlyHighlights=false;
 const summary=report.summary||"";
+const llm=report.analysisProvider?.type==="llm";
+const coach=llm ? (report.analysisProvider.provider?.startsWith("deepseek") ? "DeepSeek" : "模型") : "";
+const ratingName={good:"常规选择",bad:"建议回看",unable:"只能过牌"};
 function portrait(parent,uid){
   const pos={"南家":[1102,171],"东家":[465,596],"北家":[780,1008],"西家":[145,177]};
   const [x,y]=pos[seat(uid)]||[1102,171];
@@ -475,9 +532,26 @@ function portrait(parent,uid){
   img.onerror=()=>box.hidden=true;
   img.src=assetBase+"/../rice_court/court.png";
 }
+function turnButton(parent,label,t){
+  const b=add(parent,"button",label);
+  b.dataset.turn=t.turn;
+  b.onclick=()=>{
+    go(turns.indexOf(t));
+    const board=document.querySelector(".board");
+    if(board.getBoundingClientRect().top<0)board.scrollIntoView({block:"start"});
+  };
+  return b;
+}
 function header(){
   const r=report.result||{}, d=report.decisions||{};
   const name=seat(focus), mode=comparison?.title||"掼蛋对局";
+  const practice=get("practice");
+  for(const item of report.practice||[]){
+    const t=turns.find(t=>t.turn===item.turn);
+    if(!t)continue;
+    practice.hidden=false;
+    add(turnButton(practice,item.label,t),"b","第 "+t.turn+" 手");
+  }
   portrait(get("avatar"),focus);
   text("title",name+"复盘");
   document.title=mode+" · "+name+"复盘";
@@ -504,7 +578,6 @@ function header(){
     add(box,"b",n??"—",label==="重点回合"?"gold":"");
     add(box,"small",label);
   }
-  const llm=report.analysisProvider?.type==="llm";
   const scoring=llm?"由模型复核回看标记。":"规则分与最高分相差超过 20 分时建议回看。";
   const rules=report.ruleset==="immediate"?"立即借风":"全过后借风";
   text("meta",[report.gameId,focus,rules+(report.rulesetInferred?"（旧谱推断）":""),
@@ -516,7 +589,25 @@ function header(){
   text("all","全部 "+turns.length);
   text("wildNote","红桃 "+report.levelRank+" 已计入级牌总数");
   get("trend").hidden=!simulated;
-  get("overview").hidden=!!simulated;
+  get("overview").hidden=simulated&&!llm;
+  if(llm){
+    document.title=coach+" · "+document.title;
+    text("analysisTitle",coach+" 点评");
+    text("overviewTitle",coach+" 总评");
+    const source=report.analysisProvider;
+    const held=turns.filter(t=>t.heldReview);
+    text("coachModel",source.model+" · "+(source.reused?"复用已有点评":"在线点评")+" · 采用 "+(turns.length-held.length)+"/"+turns.length+" 手");
+    const row=get("revised");
+    for(const [label,list] of [
+      ["与规则评级不同",turns.filter(t=>t.ruleRating&&t.ruleRating!==t.rating)],
+      ["采用本地核对",held]
+    ]){
+      if(!list.length)continue;
+      row.hidden=false;
+      add(row,"small",label);
+      for(const t of list)turnButton(row,"第 "+t.turn+" 手",t);
+    }
+  }
   if(simulated){
     text("method","每手 "+turns[0].rollout.samples+" 组 · 规则续局");
     let best=-1;
@@ -656,24 +747,88 @@ function showTable(t){
     c.title=r.label+" 剩余 "+r.count+" 张";
   }
 }
+const studied=turns.filter(t=>t.policyStudy);
+function setupStudy(){
+  if(!studied.length)return;
+  get("policyPanel").hidden=false;
+  const picker=get("policyPicker");
+  add(picker,"option","选手号 · "+studied.length+" 手").value="";
+  for(const t of studied){
+    const label=t.policyStudy.direction==="reversed"?" · 相反":"";
+    add(picker,"option","第 "+t.turn+" 手"+label).value=t.turn;
+  }
+  picker.onchange=()=>{if(picker.value)go(turns.findIndex(t=>t.turn===Number(picker.value)));};
+}
+function showStudy(t){
+  if(!studied.length)return;
+  const s=t.policyStudy;
+  get("policyPicker").value=s?String(t.turn):"";
+  get("policyResult").hidden=!s;
+  if(!s){text("policyMethod","本手未做双策略试打，可在上方选择已对照的回合。");return;}
+  const won=s.metric==="wins",n=s.samples;
+  const body=get("policyRows");
+  body.replaceChildren();
+  for(const [name,row] of [["规则",s.rule],["ScoreNet",s.scoreNet]]){
+    const tr=add(body,"tr");
+    add(tr,"td",name);
+    for(const stat of [row.actual,row.alternative]){
+      const cell=add(tr,"td",won?stat.wins+" 胜":signed(stat.netLevels/n)+" 级");
+      cell.title=stat.wins+" 胜，平均净升级 "+signed(stat.netLevels/n)+" 级";
+    }
+    const diff=(row.alternative[s.metric]-row.actual[s.metric])/n;
+    add(tr,"td",signed(diff*(won?100:1))+(won?"":" 级"),diff>0?"gold":diff<0?"jade":"muted");
+  }
+  const label={reversed:"换策略后，优劣反转",tied:"两种续局都持平",one_tied:"有一种续局持平",
+    same:s.rule.actual[s.metric]>s.rule.alternative[s.metric]?"两种续局均偏向实战":"两种续局均偏向备选"};
+  text("policyFinding",label[s.direction]);
+  get("policyFinding").className=s.direction==="same"?"jade":"gold";
+  text("policyMethod","另抽 "+n+" 组余牌。每组固定起手，后续四席统一使用表中策略。差值为备选减实战"+
+    (won?"的胜率差（百分点）。":"的平均净升级差。")+"小样本仅供对照。");
+}
 function compareMove(t){
+  if(t.policyStudy)return t.policyStudy.move;
   if(t.rollout)return t.rollout.move;
   if(t.shadow)return t.shadow;
   if(t.legalCount<2)return null;
-  return t.rating==="bad"?t.suggested:t.alternatives[0]?.play||t.suggested;
+  return (t.ruleRating||t.rating)==="bad"?t.suggested:t.alternatives[0]?.play||t.suggested;
+}
+function showVerification(t){
+  const v=t.verification, box=get("verifyBox");
+  box.hidden=get("verifyHelp").hidden=!v;
+  if(!v)return;
+  const labels={same:"两批同向",reversed:"两批方向相反",tied:"两批都持平",one_tied:"有一批持平"};
+  text("verifyHeadline",labels[v.direction]);
+  box.classList.toggle("caution",v.direction!=="same");
+  text("verifySize","复验 "+v.samples+" 组");
+  const d=v.alternative[v.metric]-v.actual[v.metric];
+  const side=d>0?"备选":d<0?"实战":"";
+  if(v.metric==="netLevels"){
+    text("verifyLine",d?side+"平均净升级多 "+Number((Math.abs(d)/v.samples).toFixed(2))+" 级。":"两种打法平均净升级相同。");
+    text("verifyDetail","头游已定，比较本队能多升或少丢几级。");
+  }else{
+    const amount=Number(Math.abs(points(v)).toFixed(1));
+    text("verifyLine","实战 "+v.actual.wins+" 胜，备选 "+v.alternative.wins+" 胜。"+(d?side+"胜率高 "+amount+" 个百分点。":"两边胜场相同。"));
+    const {actual,alternative}=v.onlyWins;
+    text("verifyDetail","仅实战赢 "+actual+" 组 · 仅备选赢 "+alternative+" 组 · 胜负相同 "+(v.samples-actual-alternative)+" 组");
+  }
 }
 function analysis(t,other){
   const r=t.rollout;
-  const title=r?.source||(t.shadow?"ScoreNet":t.rating==="bad"?"规则":"规则备选");
+  showVerification(t);
+  showStudy(t);
+  for(const el of document.querySelectorAll("#practice button,#revised button")){
+    el.setAttribute("aria-current",String(el.dataset.turn===String(t.turn)));
+  }
+  const title=t.policyStudy?.source||r?.source||(t.shadow?"ScoreNet":(t.ruleRating||t.rating)==="bad"?"规则":"规则备选");
   text("choiceTitle",!other?"唯一动作":title==="ScoreNet"?"ScoreNet 建议":title==="规则"?"规则建议":"规则备选");
   text("verdict",t.skippedFinish?"能走未走":t.legalCount===1?"唯一动作":marked(t)?"建议回看":"常规选择");
   get("verdict").classList.toggle("review",marked(t));
   const info=[];
-  if(t.shadow&&other){
+  const same=t.shadow&&kind(t.shadow)===kind(t)&&cardsOf(t.shadow).slice().sort().join()===t.cards.slice().sort().join();
+  if(!llm&&t.shadow&&other){
     if(t.skippedFinish)info.push("手牌可以一次出完，实战选择了"+kind(t)+"。");
     else if(t.partnerAhead)info.push("搭档的牌暂时最大，实战选择"+(t.action==="pass"?"让牌。":"接过牌权。"));
     else info.push("实战"+(t.action==="pass"?"过牌":"打出"+kind(t)+"，用掉 "+t.cards.length+" 张牌")+"。");
-    const same=kind(t.shadow)===kind(t)&&cardsOf(t.shadow).slice().sort().join()===t.cards.slice().sort().join();
     if(same)info.push("ScoreNet 与实战选择相同。");
     else if(!t.skippedFinish){
       info.push("ScoreNet 选择"+kind(t.shadow)+"。");
@@ -681,18 +836,49 @@ function analysis(t,other){
       if(wild(t)>wild(t.shadow))info.push("这样可以多保留 "+(wild(t)-wild(t.shadow))+" 张红桃级牌。");
     }
   }
-  text("explain",info.join("")||t.analysis);
+  text("explain",llm?t.analysis:info.join("")||t.analysis);
+  if(llm){
+    const badge=get("coachInfo");
+    badge.hidden=false;
+    badge.replaceChildren();
+    const held=t.heldReview;
+    text("analysisTitle",held?"本地核对":coach+" 点评");
+    get("heldNote").hidden=!held;
+    get("heldNote").open=false;
+    text("heldText",held?held.analysis:"");
+    if(held)add(badge,"span","模型原文有事实冲突，采用规则原评");
+    else if(t.ruleRating&&t.ruleRating!==t.rating)add(badge,"span","与本地规则意见不同");
+    else badge.append("与本地规则评级一致");
+    if(t.shadow)badge.append(" · "+(same?"ScoreNet 与实战相同":"ScoreNet 与实战不同"));
+    const notes=held?[...held.issues]:[];
+    if(!held&&r?.alternative){
+      const diff=r.actual.wins-r.alternative.wins;
+      if(t.snapshot.finishOrder.length)notes.push("头游已定，胜率无法区分这两个动作，请比较净升级差。");
+      else if(t.rating==="bad"&&diff>0)notes.push("模型建议回看，但在这 "+r.samples+" 组模拟中，实战比备选多赢 "+diff+" 组。");
+      else if(t.rating==="good"&&diff<0)notes.push("模型认可实战，但在这 "+r.samples+" 组模拟中，备选比实战多赢 "+(-diff)+" 组。");
+    }
+    get("crossCheck").hidden=!notes.length;
+    text("crossCheck",notes.join(""));
+  }
   text("impact",t.impact||"");
   get("impact").hidden=!t.impact;
-  get("ruleNote").hidden=!info.length;
-  text("ruleText",t.analysis);
+  get("ruleNote").hidden=!!t.heldReview||(!t.ruleAnalysis&&!info.length);
+  text("ruleLabel",t.ruleRating?"本地规则 · "+ratingName[t.ruleRating]:"查看规则参考");
+  text("ruleText",t.ruleAnalysis||t.analysis);
   get("estimate").hidden=!r;
   if(!r)return;
-  text("sampleSize","每手 "+r.samples+" 组");
+  const decided=t.snapshot.finishOrder.length>0;
+  text("sampleSize",(t.verification?"初测 ":"每手 ")+r.samples+" 组");
+  text("oddsTitle",decided?"平均净升级":"分支胜率");
   const odds=get("odds");
   odds.replaceChildren();
   function measure(stat,label,color){
     const line=add(odds,"div","","measure");
+    if(decided){
+      add(line,"span",label);
+      add(line,"b",signed(stat.netLevels/r.samples)+" 级",color);
+      return;
+    }
     add(line,"span",label+" · "+stat.wins+" 胜");
     add(line,"b",pct(stat.wins,r.samples),color);
     add(add(line,"div","","track"),"i","",color).style.width=pct(stat.wins,r.samples);
@@ -704,6 +890,11 @@ function analysis(t,other){
   measure(r.alternative,"备选","gold");
   const gap=points(r);
   const levels=(r.alternative.netLevels-r.actual.netLevels)/r.samples;
+  if(decided){
+    output.append("头游已定，换成备选的平均净升级差为 ");
+    add(output,"b",signed(levels)+" 级");
+    return;
+  }
   output.append("换成备选，模拟胜率");
   add(output,"b",gap===0?"持平":(gap>0?"高 ":"低 ")+Number(Math.abs(gap).toFixed(1))+" 个百分点");
   output.append("，平均净升级差 "+signed(levels)+" 级。");
@@ -776,11 +967,12 @@ function go(i){
 }
 function loadHash(){
   const i=turns.findIndex(t=>"#turn-"+t.turn===location.hash);
-  index=i<0?0:i;
+  index=i<0?(studied.length?turns.indexOf(studied[0]):0):i;
   render();
 }
 function init(){
   header();
+  setupStudy();
   if(!turns.length){get("workspace").hidden=true;get("empty").hidden=false;return;}
   renderRows();
   loadHash();

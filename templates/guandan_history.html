@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>个人复盘 · RicePoker</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1517;--panel:#112123;--line:#293d3d;--text:#ecf3ee;--muted:#a4bab7;--gold:#f2cd8b;--jade:#80ddbe}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--text);background:var(--bg);font-variant-numeric:tabular-nums}
+h1,h2,p{margin:0}
+h1{font-size:30px;line-height:1.3;letter-spacing:.04em}
+h2{font-size:18px}
+p,small{color:var(--muted);font-size:13px}
+.wrap{width:min(1180px,94%);margin:auto}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{background:#0e1b1d;border-bottom:1px solid var(--line)}
+header .wrap{min-height:64px}
+.brand{font:600 23px Georgia,serif;color:var(--gold)}
+#mode{font-size:13px;color:var(--jade);background:#15312b;border-radius:6px;padding:4px 10px}
+#mode.demo{background:#3a3224;color:var(--gold)}
+.intro{margin:30px 0 21px}
+#totals{margin-top:8px}
+button,select,a{font:inherit;color:inherit;cursor:pointer}
+button,select{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 13px}
+button:hover,a:hover{color:var(--gold);border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.metric{text-align:left;padding:17px 20px;border-radius:14px}
+.metric[aria-pressed=true]{border-color:#67b99f;background:#173730;box-shadow:inset 0 3px var(--jade)}
+.metric b{font:600 32px/1.5 "Segoe UI",sans-serif;color:var(--text)}
+.metric[aria-pressed=true] b{color:var(--jade)}
+.metric small,.metric span{display:block}
+.metric small{font-size:12px}
+.metric span{font-weight:600}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px 22px;margin:16px 0}
+#definition{margin:5px 0 12px}
+#compare{font-size:13px;color:var(--gold)}
+#chart{display:flex;gap:clamp(3px,1vw,12px);padding:4px 0 0;justify-content:space-around;background:linear-gradient(transparent 49.6%,var(--line) 49.6%,var(--line) 50.4%, transparent 50.4%)}
+.col{display:flex;flex:1;flex-direction:column;align-items:center;text-decoration:none;font-size:12px;min-width:0;gap:5px}
+.col small{font-size:11px}
+.stack{display:flex;align-items:end;width:min(42px,80%);height:93px;border-radius:6px 6px 0 0;background:#192f31}
+.stack i{display:block;width:100%;border-radius:5px 5px 0 0;background:var(--jade)}
+.col.old i{background:#63858a}
+.col:hover .stack{outline:1px solid var(--gold)}
+.col.empty .stack{background:repeating-linear-gradient(135deg,#243738 0 2px,transparent 2px 7px)}
+.legend{display:flex;align-items:center;gap:15px;margin-top:12px;color:var(--muted);font-size:12px}
+.legend i{display:inline-block;width:8px;height:8px;background:var(--jade);border-radius:2px;margin-right:5px}
+.legend span:first-child i{background:#63858a}
+#tip{border-top:1px solid var(--line);margin-top:15px;padding-top:13px;color:#d8e8e4}
+table{border-collapse:collapse;width:100%;text-align:left;margin-top:12px}
+td,th{border-top:1px solid var(--line);padding:11px 5px}
+th{font-size:12px;color:var(--muted);font-weight:400}
+td:first-child{width:19%}
+td:nth-child(2),td:nth-child(3){width:15%}
+td a{display:inline-block;padding:4px 9px;color:var(--jade);background:#193631;border-radius:6px;margin:2px;text-decoration:none;font-size:13px}
+td:first-child a{color:var(--text);background:none;margin:0;padding:0}
+td:first-child a:hover{color:var(--gold)}
+td small{display:block;font-size:12px}
+#pager{margin-top:10px}
+footer{padding:0 4px 30px}
+footer p{margin:5px 0;font-size:12px}
+input{accent-color:var(--jade)}
+#blank{padding:48px 16px;text-align:center}
+@media(max-width:760px){
+ #metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .metric{padding:10px 12px}
+ .metric b{font-size:25px}
+ .panel{padding:14px 12px}
+ .intro{margin:18px 0 14px}
+ h1{font-size:25px} h2{font-size:16px}
+ th,td{padding:8px 2px;font-size:12px}
+ td a{padding:5px 6px}
+ td:first-child{width:26%}
+ td:nth-child(2),th:nth-child(2){display:none}
+ td:nth-child(3){width:22%}
+ .col{font-size:10px}
+ #chart.long .col:nth-child(even)>small,#chart.long .col>span{visibility:hidden}
+ #chart.long .col>span{font-size:0}
+ .legend{gap:10px}
+ .row{gap:8px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap row"><span class="brand">♠ RicePoker</span><span id="mode">本机记录 · 离线</span></div></header>
+<main class="wrap">
+  <div class="row intro"><div><h1>个人复盘</h1><p id="totals"></p></div>
+  <label id="window">对比范围　<select id="period" aria-label="每段对比副数"></select></label></div>
+  <section class="panel" id="blank" hidden><h2>还没有可统计的对局</h2><p>完成人机对局并保存后，再打开个人复盘。</p></section>
+  <div id="content">
+    <nav id="metrics" aria-label="选择观察指标"></nav>
+    <section class="panel" aria-live="polite">
+      <div class="row"><h2 id="title"></h2><span id="compare"></span></div>
+      <p id="definition"></p>
+      <div id="chart"></div>
+      <div class="legend"><span id="old"><i></i>前段</span><span><i></i>近期</span><span>斜纹表示没有机会</span></div>
+      <p id="tip"></p>
+    </section>
+    <section class="panel">
+      <div class="row"><h2 id="log">逐副回看</h2><label><input type="checkbox" id="only"> 只看有记录的牌局</label></div>
+      <table>
+        <thead><tr><th>牌局 / 日期</th><th>可选决策</th><th>次数 / 机会</th><th>点击手号回看</th></tr></thead>
+        <tbody id="games"></tbody>
+      </table>
+      <div id="pager" class="row"><small id="range"></small><div><button id="prev">上一页</button> <button id="next">下一页</button></div></div>
+    </section>
+  </div>
+  <footer><p id="skipped"></p><p>按场次保存时间和副号排序。比例按机会总数计算。规则标记只是回看线索，牌况和搭档都会影响选择。</p></footer>
+</main>
+<script id="history-data" type="application/json">__HISTORY_JSON__</script>
+<script>
+"use strict";
+const get=id=>document.getElementById(id);
+const text=(id,value)=>get(id).textContent=value;
+const data=JSON.parse(get("history-data").textContent);
+const hands=data.hands.map((h,i)=>({...h,num:i+1}));
+function el(parent,tag,value="",cls=""){
+  const node=document.createElement(tag);
+  node.className=cls;node.textContent=value;parent.append(node);return node;
+}
+const defs={
+  pass:["主动过牌","能合法接牌时，选择过牌的比例。包括搭档在前的回合，排除只能过牌的情况。","先看上一手由谁打出，再看过牌能否让搭档保有牌权。"],
+  partner:["接过搭档的牌","搭档尚未出完、当前牌最大且自己能接时，实际压过搭档的比例。","回看接牌后是否有机会一手出完，或有必要先压住即将出完的对手。"],
+  finish:["能走未走","有多种打法且可以一次出完时，选择留下手牌的比例。","留牌前先核对能否一次出完，再判断留牌对搭档的收益。"],
+  flag:["规则建议回看","全部可选决策中，本地规则建议复查的比例。唯一合法动作不参加评分。","对照规则建议和实战，检查换牌会怎样影响剩余牌型。"]
+};
+const pct=(n,d)=>d?Number((100*n/d).toFixed(1))+"%":"—";
+const sum=(arr,key)=>arr.reduce((n,h)=>n+h[key],0);
+function aggregate(list,k){
+  const count=list.reduce((n,h)=>n+h.events[k].turns.length,0);
+  const total=list.reduce((n,h)=>n+h.events[k].chances,0);
+  return {count,total,rate:pct(count,total)};
+}
+let metric="pass",page=0;
+const perPage=10;
+function draw(){
+  const span=Number(get("period").value);
+  const recent=hands.slice(-span),before=hands.slice(-span*2,-span);
+  const items=get("metrics");
+  items.replaceChildren();
+  for(const [key,desc] of Object.entries(defs)){
+    const current=aggregate(recent,key);
+    const b=el(items,"button","","metric");
+    b.setAttribute("aria-pressed",String(key===metric));
+    el(b,"span",desc[0]);el(b,"b",current.rate);
+    el(b,"small","最近 "+span+" 副　"+current.count+" / "+current.total+" 次");
+    b.onclick=()=>{metric=key;page=0;draw();get("metrics").children[Object.keys(defs).indexOf(key)].focus({preventScroll:true});};
+  }
+  const a=aggregate(before,metric),b=aggregate(recent,metric);
+  text("title",defs[metric][0]+" · 逐副比例");
+  text("definition",defs[metric][1]);
+  text("tip",defs[metric][2]);
+  let trend="记录不足，暂不比较";
+  if(a.total&&b.total){
+    const d=Number((100*(b.count/b.total-a.count/a.total)).toFixed(1));
+    trend="前 "+span+" 副 "+a.rate+" → 近 "+span+" 副 "+b.rate+"　"+(d===0?"持平":(d>0?"+":"")+d+" 个百分点");
+  }else if(before.length)trend="有一段没有机会，暂不比较";
+  text("compare",trend);
+  const plot=get("chart");plot.replaceChildren();plot.classList.toggle("long",before.length+recent.length>10);
+  get("old").hidden=!before.length;
+  for(const h of before.concat(recent)){
+    const e=h.events[metric],v=e.turns.length;
+    const column=el(plot,"a","","col"+(h.num<=hands.length-span?" old":"")+(!e.chances?" empty":""));
+    column.href=h.file+(v?"#turn-"+e.turns[0]:"");
+    column.title="第 "+h.num+" 副 · "+v+" / "+e.chances;
+    column.setAttribute("aria-label",column.title);
+    el(column,"span",pct(v,e.chances));
+    el(el(column,"div","","stack"),"i").style.height=e.chances?100*v/e.chances+"%":"0";
+    el(column,"small",h.num);
+  }
+  drawTable();
+}
+function drawTable(){
+  const list=hands.filter(h=>!get("only").checked||h.events[metric].turns.length).reverse();
+  const body=get("games");body.replaceChildren();
+  text("log","逐副回看 · "+defs[metric][0]);
+  for(const h of list.slice(page*perPage,(page+1)*perPage)){
+    const e=h.events[metric];
+    const row=el(body,"tr"),label=el(row,"td");
+    el(label,"a","第 "+h.num+" 副 · 打 "+h.level).href=h.file;
+    el(label,"small",h.day);
+    el(row,"td",h.choices+" 手");el(row,"td",e.chances?e.turns.length+" / "+e.chances:"—");
+    const links=el(row,"td");
+    for(const n of e.turns)el(links,"a","第 "+n+" 手").href=h.file+"#turn-"+n;
+    if(!e.turns.length)el(links,"small",e.chances?"未发生":"没有机会");
+  }
+  text("range",list.length?"第 "+(page+1)+" / "+Math.ceil(list.length/perPage)+" 页　共 "+list.length+" 副":"当前筛选下没有记录");
+  get("prev").disabled=page===0;get("next").disabled=(page+1)*perPage>=list.length;
+}
+function init(){
+  if(data.demo){text("mode","演示数据 · 非个人记录");get("mode").classList.add("demo");}
+  text("totals",hands.length+" 副已完成　·　"+sum(hands,"choices")+" 次可选决策　·　"+sum(hands,"forced")+" 次只能过牌");
+  const x=data.excluded;
+  text("skipped","已排除　重复 "+(x.duplicate||0)+"　非人机或来源不符 "+(x.other||0)+"　未完成 "+(x.unfinished||0)+"　无效 "+(x.invalid||0));
+  get("blank").hidden=!!hands.length;get("content").hidden=get("window").hidden=!hands.length;
+  if(!hands.length)return;
+  const n=Math.min(10,Math.max(1,Math.floor(hands.length/2)));
+  for(const m of [...new Set([1,3,5,n])].filter(m=>m<=n).sort((a,b)=>a-b)){
+    const option=el(get("period"),"option",hands.length===1?"仅 1 副":"每段 "+m+" 副");
+    option.value=m;option.selected=m===n;
+  }
+  get("period").onchange=draw;
+  get("only").onchange=()=>{page=0;drawTable();};
+  get("prev").onclick=()=>{page--;drawTable();};get("next").onclick=()=>{page++;drawTable();};
+  draw();
+}
+init();
+</script>
+</body>
+</html>

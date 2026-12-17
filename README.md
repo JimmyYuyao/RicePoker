@@ -2,7 +2,7 @@
 
 和三名本地 AI 打一场双人组队掼蛋，也可以让四个 Agent 自动对局，逐手回放并从任一玩家视角生成复盘报告。**人机模式、裁判、规则模拟和命令行规则复盘均可离线使用，无需 API Key。**
 
-[人机操作](#人机掼蛋) · [离线复盘](#离线复盘) · [同牌对照](#同牌对照) · [命令总览](#命令总览) · [更新日志](CHANGELOG.md) · [开发与审核流程](openspec/README.md)
+[人机操作](#人机掼蛋) · [个人复盘](#个人复盘) · [双策略续局](#双策略续局) · [离线复盘](#离线复盘) · [同牌对照](#同牌对照) · [命令总览](#命令总览) · [更新日志](CHANGELOG.md) · [开发与审核流程](openspec/README.md)
 
 ## Windows 快速开始
 
@@ -38,11 +38,33 @@ python -m venv .venv
 | 提示 | 点击「提示」或按 H，由本地规则 AI 预选手牌或建议过牌。仍需手动确认 |
 | 出牌 | 点击「出牌」或按回车键。可声明多种牌型时先选择牌型 |
 | 过牌 | 跟牌时点击「过牌」或按空格键，领出时不可过牌 |
+| 离线分析 | 结算并保存后，点「个人复盘」看跨副趋势，或点「AI 续局对照」比较本副两种策略。后台完成后自动打开浏览器 |
 | 赛后 | 「查看回放」打开本副牌谱。「下一副」继承等级及名次，自动处理贡还牌，过 A 后可以再开一场 |
 
 已完成的牌谱保存在 `out/human/时间戳/`。对局中只显示自己的手牌、他人余量和公开动作。赛后牌谱包含四家起手牌，请留意分享范围。中途关闭不会保存未结束的牌局。
 
 查看牌谱的 `decisionSource` 可区分玩家操作（`human`）、模型选择（`scorenet`）、规则选择（`rule`）和唯一合法动作（`forced`）。[模型来源、适配范围与故障处理](models/scorenet/README.md)说明了本地推理的输入、超时与限制。
+
+## 个人复盘
+
+人机桌面在本副保存后提供「个人复盘」。报告按当前人机目录汇总所有已完成的真人南座牌谱。点指标查看近期与前一段的变化，按手号跳到当时的公开牌面和自己的手牌。表格保留全部牌局，可筛选、翻页。报告只在本机生成。
+
+| 指标 | 统计范围 |
+| --- | --- |
+| 主动过牌 | 能接牌却选择过牌的次数，除以能接牌的机会数。排除只能过牌的回合 |
+| 接过搭档的牌 | 搭档尚未出完且牌最大时，压过搭档的次数，除以此时能接牌的机会数 |
+| 能走未走 | 可以一次出完但留牌的次数，除以能一次出完且有其他选择的机会数 |
+| 规则建议回看 | 本地规则标记的可选回合数，除以全部可选回合数。适合定位案例 |
+
+比例按段内机会总数计算。每段最多 10 副。没有机会时显示横线。场次按保存目录时间排序，其他目录按文件修改时间排序。本人牌局用 `classic-human`、`humanSeat` 与 `human` 行动标记识别。同一开局与完整行动序列只记一次。每位玩家宜使用各自的人机存档目录。
+
+保存过人机牌谱后，也可以在项目根目录执行以下命令，打开 `out/human/history/index.html`。
+
+```powershell
+.\.venv\Scripts\python.exe -B -m rice_poker.guandan_history out/human
+```
+
+可把 `out/human` 换成自己选择的存档目录。`--output-dir` 指定报告目录，`--demo` 给测试报告添加演示标记。逐副详情仍包含本座手牌，请留意分享范围。
 
 ## 离线复盘
 
@@ -71,6 +93,21 @@ python -m venv .venv
 - 每次模拟保留本座手牌、已出牌、各座余量和当前牌权，均匀重分未见牌。实战和备选共享同一批样本，之后由本地规则策略续打至终局，裁判逐手验证。模拟不会修改原始牌谱。对照报告优先比较与实战不同的 ScoreNet 建议，其他情况取不同的规则候选。唯一合法动作没有备选。
 - 平均净升级差为备选减实战，本队升级为正，另一队升级为负。头游出现后胜队已定，此时仍可比较升几级。裁判重算的当手终局单独标出。
 - 样本未根据对手风格或进贡线索推断持牌。模拟值会受到续局策略和小样本波动影响。相邻两手之间也发生了其他玩家行动，不能把曲线跌幅直接归因于本座的单次出牌。
+
+### 双策略续局
+
+人机桌面结算后选「AI 续局对照」，对本副有备选的每一手抽 16 组未知余牌。网页保存在该副 JSON 旁的 `*.policies.html`。可以先打下一副，关闭人机窗口会中止尚未完成的报告。依赖本地 ScoreNet、NumPy 和 ONNX Runtime，无需联网。
+
+下面的命令可直接对仓库内的示例牌谱执行同样的模拟。
+
+```powershell
+.\.venv\Scripts\python.exe -B -m rice_poker.guandan_replay_agent tests/fixtures/guandan/classic.json --focus u001 --scorenet-samples 16 --output out/replay-comparison/quick-study.html
+```
+
+- 每组固定本座手牌和其余三家的随机余牌。实战和同一个合法备选分别起步，此后四席统一使用规则 AI 或 ScoreNet，四条分支均由裁判验证。模型看不到另外三家的手牌或原谱未来动作。缺少推理依赖时停止，避免产生错误的对照。
+- 在「换个 AI 续打」选手号。实战与备选列显示本队胜场，差值按备选减实战计算，单位为百分点。头游出现后改比平均净升级。若两个引擎方向相反，说明这次样本中结果受续局策略影响，不能直接据此判为失误。
+- `--scorenet-samples` 默认关闭。启用后可追加 `--scorenet-turns 10 26 98 114 125` 指定本座可选的全局手号。这组手号适用于下方默认种子的随机桌东家。组数和回合数越多，耗时越长。
+- 对照样本单独生成，可与 `--samples`、`--verify-samples`、`--reuse-review` 一起使用。三种结果分别展示，双策略数据不会发送给在线模型。
 
 ### 同牌对照
 
@@ -308,11 +345,33 @@ python -m rice_poker.guandan_llm_match --env .env --provider deepseek-flash --qu
 python -m rice_poker.guandan_replay_agent tests/fixtures/guandan/classic.json --focus u001 --output out/v2/classic-u001.html
 ```
 
-使用 DeepSeek pro 润色/复核复盘：
+#### 用 DeepSeek 复核单座决策
 
-```bash
-python -m rice_poker.guandan_replay_agent tests/fixtures/guandan/classic.json --focus u001 --use-llm --env .env --provider deepseek --output out/v2/classic-u001.html
+先按[同牌对照](#同牌对照)生成 `random.json`，在本地 `.env` 中配置 `DS_MODEL_PRO` 和 `DS_API_KEY` 或 `DS_API_KEY_1`。以下 PowerShell 示例从随机桌东家视角复核整副牌。超时和输出上限只在当前 PowerShell 会话生效。输出使用独立文件，保留离线报告。
+
+```powershell
+$env:LLM_TIMEOUT='240'
+$env:DS_MAX_TOKENS='12288'
+.\.venv\Scripts\python.exe -B -m rice_poker.guandan_replay_agent out/replay-comparison/random.json --focus u002 --samples 64 --use-llm --provider deepseek --output out/replay-comparison/random-u002-deepseek.html
 ```
+
+打开生成的 HTML，在「DeepSeek 总评」中点击与规则评级不同的手号，也可在地址末尾添加 `#turn-10`。右侧点评下方可展开本地规则。模型评级与抽样胜场倾向不一致时，查看「本地核对」。点评可能误读牌型，牌张以牌谱为准。胜率来自本地规则续局，样本有限。
+
+- 单座命令默认离线。`--use-llm` 会消耗服务商额度，发送掼蛋技能说明、座位标识、本座决策时的手牌、公开局面、候选动作、规则初评以及可用的 ScoreNet 选择和模拟结果。其他座位的隐藏手牌和整副牌最终结果不进入请求。
+- `--samples 64` 先在本地按同批余牌试打，再把结果发送给模型。省略此选项可跳过试打。普通单局 JSON 也可以复核，缺少对照动作时不会额外运行 ScoreNet。
+- DeepSeek 复盘使用 JSON 输出并关闭扩展推理。成功后命令行显示模型标识、复核手数与服务商返回的用量。超时、截断、漏评或重复手号会报错，原有 HTML 不会被本次失败覆盖。移除 `--use-llm` 可直接生成本地复盘。
+
+#### 复用点评与独立复验
+
+已有上一节的东家在线报告时，运行下面的命令可在本机重读旧点评。程序重新计算 64 组初测，另用 256 组新余牌复验可选动作，再把结果写入新文件。整个过程不会请求模型。
+
+```powershell
+.\.venv\Scripts\python.exe -B -m rice_poker.guandan_replay_agent out/replay-comparison/random.json --focus u002 --samples 64 --verify-samples 256 --reuse-review out/replay-comparison/random-u002-deepseek.html --output out/replay-comparison/random-u002-coach.html
+```
+
+- `--verify-samples` 默认关闭。启用时须给出正数 `--samples`。复验使用另一条固定随机序列，两个动作共享同批余牌。每次运行相同参数会复现相同结果。初测与复验分开显示，复验不会进入模型请求。省略 `--reuse-review` 也可以独立运行本地复验。
+- `--reuse-review` 与 `--use-llm` 互斥。输入须为带有规则原评和模型来源的项目单座 HTML。座位、手牌快照、备选动作或初测不匹配会报错。请使用自己的报告，程序核对局面，无法鉴别第三方文件中点评的真实作者。
+- 打开 `random-u002-coach.html`，从「先看这几手」跳至典型回合。头游出来后，单手面板比较净升级。遇到可识别的三带对组成或胜场错误，网页采用规则原评，并允许展开模型原文。选择依据、实测结果和局限见[复盘优化方案](docs/复盘优化方案.md)。
 
 指定 HTML 模板：
 

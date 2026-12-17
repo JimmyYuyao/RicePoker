@@ -8,6 +8,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from rice_poker.guandan_human import HUMAN, HumanMatch
 from rice_poker.guandan_play import result_text
@@ -246,6 +247,37 @@ class HumanWindowTests(unittest.TestCase):
         self.click(w.play_button)
         self.assertEqual(len(w.match.game["rounds"]), 1)
         self.assertEqual(w.felt.motion.state(), w.felt.motion.Stopped)
+
+    @patch("rice_poker.guandan_play.webbrowser.open", return_value=True)
+    def test_offline_history_opens_after_save_without_blocking_table(self, browser):
+        w = self.w
+        w.resize(960, 640)
+        self.assertFalse(w.history_button.isVisible())
+        while not w.match.result:
+            if w.match.human_turn:
+                play = w.match.hint()
+                if play["action"] == "play":
+                    w.match.play(play["cards"], play["analysis"]["kind"])
+                else:
+                    w.match.pass_turn()
+            else:
+                w.match.ai_turn()
+        w._render()
+        self.app.processEvents()
+        self.assertTrue(w.history_button.isVisible())
+        self.assertTrue(w.study_button.isVisible())
+        self.assertLessEqual(w.width(), 960)
+        self.click(w.history_button)
+        self.assertFalse(w.study_button.isEnabled())
+        self.assertTrue(w.next_button.isEnabled())
+        for _ in range(1000):
+            if not w.report_job:
+                break
+            self.QTest.qWait(10)
+        index = w.output / "history" / "index.html"
+        self.assertTrue(index.exists(), w.notice.text())
+        browser.assert_called_once_with(index.resolve().as_uri())
+        self.assertTrue(w.study_button.isEnabled())
 
     def test_broken_worker_falls_back_without_replaying_turn(self):
         w = self.w

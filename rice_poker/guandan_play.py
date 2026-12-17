@@ -6,6 +6,7 @@ import argparse
 import datetime as dt
 import json
 import sys
+import webbrowser
 from collections import Counter
 from pathlib import Path
 
@@ -275,6 +276,7 @@ def build_human_window_class(qt):
             self.delay_ms = delay_ms
             self.output = Path(output)
             self.process = None
+            self.report_job = None
             self.request_id = 0
             self.pending = None
             self.failed = False
@@ -330,6 +332,10 @@ def build_human_window_class(qt):
             self.pass_button.setToolTip("空格键过牌")
             self.play_button.setToolTip("回车键出牌")
             self.review = button(controls, "查看回放", self.replay)
+            self.history_button = button(controls, "个人复盘", lambda: self.start_report("history"),
+                                         tip="统计本目录已保存的人机牌谱，离线生成个人报告")
+            self.study_button = button(controls, "AI 续局对照", lambda: self.start_report("study"),
+                                       tip="每个可选回合用 16 组余牌分别由规则和 ScoreNet 续打，完成后打开网页")
             self.next_button = button(controls, "下一副", self.next_hand, True)
             self.notice = label(layout, "notice")
             self.notice.setAlignment(Qt.AlignCenter)
@@ -379,6 +385,40 @@ def build_human_window_class(qt):
                 self.viewer = build_main_window_class(qt)(str(self.saved))
                 self.viewer.show()
 
+        def start_report(self, mode):
+            if self.report_job or not self.saved or not self.match.result:
+                return
+            if mode == "history":
+                target = self.output.resolve() / "history" / "index.html"
+                args = ["rice_poker.guandan_history", str(self.output.resolve())]
+                self.history_button.setText("统计中…")
+            else:
+                target = self.saved.resolve().with_suffix(".policies.html")
+                args = ["rice_poker.guandan_replay_agent", str(self.saved.resolve()), "--focus", HUMAN,
+                        "--scorenet-samples", "16", "--output", str(target)]
+                self.study_button.setText("试打中…")
+            proc = self.report_job = QProcess(self)
+            self.history_button.setEnabled(False)
+            self.study_button.setEnabled(False)
+            proc.setWorkingDirectory(str(ROOT))
+            proc.finished.connect(lambda code, status: self.finish_report(proc, target, code == 0))
+            proc.errorOccurred.connect(lambda error: self.finish_report(proc, target, False))
+            proc.start(sys.executable, ["-B", "-m", *args])
+
+        def finish_report(self, proc, target, success):
+            if proc is not self.report_job:
+                return
+            self.report_job = None
+            proc.deleteLater()
+            self.history_button.setText("个人复盘")
+            self.study_button.setText("AI 续局对照")
+            for b in (self.history_button, self.study_button):
+                b.setEnabled(bool(self.saved))
+            if not success or not target.is_file():
+                self._notice("报告生成失败，请检查牌谱、保存目录或 ScoreNet 依赖。未使用替代结果。")
+            elif not webbrowser.open(target.as_uri()):
+                self._notice(f"浏览器未打开，报告已保存到 {target}")
+
         def tribute_note(self):
             tribute = self.match.game["tribute"]
             if tribute.get("antiTribute"):
@@ -408,6 +448,8 @@ def build_human_window_class(qt):
                 b.setVisible(not done)
                 b.setEnabled(False)
             self.review.setVisible(done)
+            self.history_button.setVisible(done)
+            self.study_button.setVisible(done)
             self.next_button.setVisible(done)
             self.engine.setEnabled(done or match.human_turn)
             self.restart.setEnabled(done or match.human_turn)
@@ -422,6 +464,8 @@ def build_human_window_class(qt):
                     self.message.setText("牌谱保存失败")
                     self._notice(str(exc))
                 self.review.setEnabled(bool(self.saved))
+                for b in (self.history_button, self.study_button):
+                    b.setEnabled(bool(self.saved) and self.report_job is None)
             elif match.human_turn:
                 self.hint_button.setEnabled(True)
                 self.pass_button.setEnabled(match.may_pass)
@@ -564,6 +608,10 @@ def build_human_window_class(qt):
                 proc.deleteLater()
 
         def closeEvent(self, event):
+            if self.report_job:
+                self.report_job.blockSignals(True)
+                self.report_job.kill()
+                self.report_job.waitForFinished(1000)
             self.timer.stop()
             self._stop_worker()
             super().closeEvent(event)
