@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .guandan_human import HUMAN
 from .guandan_referee import GuandanRuleError, extract_game
+from .guandan_review_verdict import flagged
 from .guandan_replay_agent import PROJECT_ROOT, analyze_replay, play_key, write_html_report
 
 TEMPLATE = PROJECT_ROOT / "templates" / "guandan_history.html"
@@ -31,7 +32,7 @@ def events(turns: list[dict]) -> dict:
         "pass": count(facing, lambda t: t["action"] == "pass"),
         "partner": count(partner, lambda t: t["action"] == "play"),
         "finish": count(finish, lambda t: t["skippedFinish"]),
-        "flag": count(choices, lambda t: t["rating"] == "bad"),
+        "flag": count(choices, flagged),
     }
 
 

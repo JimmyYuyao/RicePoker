@@ -49,7 +49,8 @@ def pass_play() -> dict[str, Any]:
     return {"action": "pass", "cards": [], "analysis": {"kind": "pass", "name": "过牌", "size": 0}}
 
 
-def endgame_costs(hand: list[str], candidates: list[dict[str, Any]], level: str) -> list[int]:
+def endgame_costs(hand: list[str], candidates: list[dict[str, Any]], level: str, *,
+                  max_states: int | None = None) -> list[int]:
     """Minimum future leads, assuming we keep control. Identical cards share a state."""
     groups = {tuple(sorted(play["cards"])) for play in fast_legal_plays(hand, None, level)}
     by_first = {card: [Counter(group) for group in groups if group[0] == card] for card in hand}
@@ -58,6 +59,8 @@ def endgame_costs(hand: list[str], candidates: list[dict[str, Any]], level: str)
     def leads(cards: tuple[str, ...]) -> int:
         if not cards:
             return 0
+        if max_states is not None and leads.cache_info().misses > max_states:
+            raise TimeoutError("余牌分组超过状态预算")
         held = Counter(cards)
         # Every partition has a group containing the smallest card. Try that group first.
         return 1 + min(

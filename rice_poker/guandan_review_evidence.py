@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .guandan_llm_match import play_signature
 from .guandan_referee import TYPE_NAMES, analyze_candidates, parse_card, point_value, split_cards
+from .guandan_table import endgame_costs, fast_legal_plays
 
 
 COACHING_VERSION = 2
@@ -49,6 +50,90 @@ def count_higher(snap: dict, value: int, level: str) -> int:
                if not r.get("isHeartLevel") and point_value(r["rank"], level) > value)
 
 
+def prepare_structure(turn: dict, level: str, players: list[str], partner: str | None) -> None:
+    """Describe each legal remainder before the coach chooses a comparison."""
+    options = review_options(turn)
+    if not options:
+        return
+    snap = turn["snapshot"]
+    counts = snap["remainingCounts"]
+    seat = players.index(turn["player"])
+    following = players[seat + 1:] + players[:seat]
+    next_uid = next((p for p in following if counts[p]), None)
+    turn["nextOpponentSingle"] = bool(next_uid and next_uid != partner and counts[next_uid] == 1)
+    hand = snap["hand"]
+    if len(hand) > 16:
+        return
+    moves = [turn["actual"], *options]
+    try:
+        costs = endgame_costs(hand, moves, level, max_states=4096)
+    except TimeoutError:
+        costs = [None] * len(moves)
+    # Group by the actual sequence, not by suits. A second copy may keep a run intact.
+    shapes = []
+    for lead in fast_legal_plays(hand, None, level):
+        a = lead["analysis"]
+        kind = a["kind"]
+        if kind in ("straight", "straight_flush"):
+            name = TYPE_NAMES[kind] + " " + "–".join((a["sequence"][0], a["sequence"][-1]))
+        elif kind in ("bomb", "four_jokers"):
+            name = TYPE_NAMES[kind] + " " + str(a.get("primaryRank") or "")
+        else:
+            continue
+        shapes.append((name.strip(), Counter(lead["cards"])))
+    original = {name for name, _ in shapes}
+    turn["structure"] = []
+    for move, cost in zip(moves, costs, strict=True):
+        left = Counter(hand) - Counter(move["cards"])
+        kept = {name for name, group in shapes if group <= left}
+        turn["structure"].append({"move": move, "leads": cost, "kept": sorted(kept),
+                                  "lost": sorted(original - kept)})
+
+
+def structure_for(turn: dict, move: dict) -> dict:
+    return next((row for row in turn.get("structure", [])
+                 if play_signature(row["move"]) == play_signature(move)), {})
+
+
+def lead_fact(turn: dict, move: dict) -> str:
+    a = structure_for(turn, turn["actual"]).get("leads")
+    b = structure_for(turn, move).get("leads")
+    if a is None or b is None:
+        return ""
+    result = f"两种走法最少都还需 {a} 手" if a == b else f"实战最少还需 {a} 手，对照 {b} 手"
+    return "若此后能连续领牌，" + result + "。"
+
+
+def single_risk(turn: dict, move: dict, level: str) -> str:
+    """Only the next active seat can go out immediately without intervening actions."""
+    snap = turn["snapshot"]
+    previous = snap["previousPlay"]
+    if not turn.get("nextOpponentSingle") or not previous or len(previous["cards"]) != 1:
+        return ""
+    if sorted((len(turn["cards"]), len(move["cards"]))) != [0, 1]:
+        return ""
+    rank = parse_card((turn["cards"] or move["cards"])[0]).rank
+    low = point_value(parse_card(previous["cards"][0]).rank, level)
+    high = point_value(rank, level)
+    blocked = [r["rank"] for r in snap["recorder"]["ranks"] if r["count"] and not r.get("isHeartLevel")
+               and low < point_value(r["rank"], level) <= high]
+    larger = [r["rank"] for r in snap["recorder"]["ranks"] if r["count"] and not r.get("isHeartLevel")
+              and point_value(r["rank"], level) > high]
+    def name(r):
+        return {"BJ": "大王", "SJ": "小王", level: "级牌" + level}.get(r, r)
+    if len(blocked) == 1:
+        detail = f"只有他剩的是 {name(blocked[0])}，出 {name(rank)} 才能比过牌多挡这一手。"
+    elif blocked:
+        detail = f"相比过牌，出 {name(rank)} 能多挡住 " + "、".join(map(name, blocked)) + "。"
+    else:
+        detail = f"相比过牌，出 {name(rank)} 没有多挡住任何未见点数。"
+    if len(larger) == 1:
+        detail += f"若他剩的是 {name(larger[0])}，出 {name(rank)} 也挡不住。"
+    elif larger:
+        detail += f"未见牌里仍有 {count_higher(snap, high, level)} 张单牌能压过它。"
+    return "下家对手只剩一张。" + detail
+
+
 def comparison_facts(turn: dict, move: dict, level: str) -> list[str]:
     """Derive contrasts from this seat's snapshot, without assuming who holds unseen cards."""
     snap, actual = turn["snapshot"], turn["actual"]
@@ -56,7 +141,12 @@ def comparison_facts(turn: dict, move: dict, level: str) -> list[str]:
     first = after_play(hand, actual, level)
     other = after_play(hand, move, level)
     names = {"BJ": "大王", "SJ": "小王", level: f"级牌{level}"}
-    facts = []
+    facts = [s for s in (lead_fact(turn, move), single_risk(turn, move, level)) if s]
+    for label, play in (("实战", actual), ("对照", move)):
+        profile = structure_for(turn, play)
+        for key, word in (("kept", "仍可组成"), ("lost", "余牌无法再组成")):
+            if profile.get(key):
+                facts.append(label + word + "、".join(profile[key]))
     for label, after in (("实战", first), ("对照", other)):
         if not after["count"]:
             facts.append(f"{label}可直接出完")
@@ -99,10 +189,20 @@ def teaching_point(turn: dict, move: dict, level: str, partner: str | None) -> s
     left = snap["remainingCounts"]
     opponents = [n for uid, n in left.items() if uid not in (turn["player"], partner) and n]
     actual, other = turn["cards"], move["cards"]
+    risk = single_risk(turn, move, level)
+    if risk and not turn["partnerAhead"]:
+        return risk
+    if move.get("declaredType") == "straight" and len(actual) == 1:
+        profile = structure_for(turn, turn["actual"])
+        runs = [name for name in profile.get("kept", []) if name.startswith("顺子")]
+        if runs:
+            return f"实战后还能组成{'、'.join(runs)}。领顺子能一次送走五张，也要看会拆开哪些对子。"
     if not snap["previousPlay"] and 1 in opponents and min(len(actual), len(other)) == 1 < max(len(actual), len(other)):
         group = turn["actual"] if len(actual) > 1 else move
         kind = TYPE_NAMES[group["declaredType"]]
-        return f"有对手只剩一张。领单给了他接走的机会，领{kind}则能让他这一轮接不上。"
+        higher = count_higher(snap, point_value(parse_card((actual if len(actual) == 1 else other)[0]).rank, level), level)
+        risk = "领单可能让他接走" if higher else "未见牌中已没有更大的单张"
+        return f"有对手只剩一张。{risk}，领{kind}则能让他这一轮接不上。"
     if turn["partnerAhead"] and (not actual or not other):
         count = left[snap["previousPlay"]["player"]]
         return f"搭档暂时领先，手里还有 {count} 张。你过牌后，若其他人也都过，下一轮由搭档领出。"
@@ -165,6 +265,36 @@ def check_turn_facts(turn: dict, analysis: str, level: str) -> list[str]:
     return issues
 
 
+def check_remainders(turn: dict, move: dict, analysis: str, contrast: str, level: str) -> list[str]:
+    """Check explicit consequences against the appropriate branch, including Chinese card names."""
+    issues = []
+    snap = turn["snapshot"]
+    for label, action, text in (("实战", turn["actual"], analysis), ("对照", move, contrast)):
+        plan = structure_for(turn, action)
+        text = re.sub(r"\s+", "", text)
+        cost = plan.get("leads")
+        claims = re.findall(r"(?:余牌)?手数(?:从\d+手)?(?:可)?(?:减至|增至|降到|为)(\d+)手", text)
+        if claims and any(int(n) != cost for n in claims):
+            issues.append(f"{label}的最少剩余手数无法核实。" if cost is None else
+                          f"若能连续领牌，{label}最少还需 {cost} 手，原点评的余牌手数有误。")
+        if len(action["cards"]) != 1:
+            continue
+        rank = parse_card(action["cards"][0]).rank
+        name = {"BJ": "大王", "SJ": "小王"}.get(rank, rank)
+        value = point_value(rank, level)
+        higher = count_higher(snap, value, level)
+        if higher and re.search(rf"(?<![0-9]){name}(?:是|作为|为)最大(?:的)?单张", text):
+            issues.append(f"仍有 {higher} 张比 {name} 大的单张未见。")
+        if turn.get("nextOpponentSingle") and not higher:
+            direct = rf"{name}(?:可能|会|能)被(?:其|他|下家|报单对手)(?:直接)?(?:接走|压过)"
+            hypothetical = rf"若他剩的是?{name}或更大[，,](?:可能|可以|就能)接走"
+            if re.search(direct, text) or re.search(hypothetical, text):
+                issues.append(f"下家只剩一张，未见牌中没有比 {name} 大的单张，同点也不能接走。")
+        if re.search(r"(?:无人能压|没人能压|没有人能压|绝对无人可接)", text):
+            issues.append("单张大小不能排除炸弹，不能断言无人能压。")
+    return issues
+
+
 def checked_explanation(turn: dict, item: dict, rating: str, level: str) -> tuple[dict, list[str]]:
     """Choose by a one-based ID, never by model-provided cards or results."""
     options = review_options(turn)
@@ -187,8 +317,37 @@ def checked_explanation(turn: dict, item: dict, rating: str, level: str) -> tupl
     facts = comparison_facts(turn, move, level)
     fields.update(option=index, move=move, facts=facts,
                   highlight=highlight and rating == "good" and not turn["skippedFinish"])
-    issues = []
+    issues = check_remainders(turn, move, item["analysis"], fields["contrast"], level)
     text = item["analysis"] + fields["contrast"] + fields["lesson"]
+    actual_plan = structure_for(turn, turn["actual"])
+    other_plan = structure_for(turn, move)
+    a, b = actual_plan.get("leads"), other_plan.get("leads")
+    comparison = re.sub(r"\s+", "", item["analysis"] + "。" + fields["contrast"])
+    change = r"(?<!不)(?<!没)(?<!未)(?<!不能)(?:减少(?:剩余|出牌|余牌)?手数|[多少](?:了)?[一二两三四五\d]+手(?!牌))"
+    if re.search(change, comparison):
+        if a is None or b is None:
+            issues.append("本手未完成最少手数计算，不能把张数变化直接当成手数变化。")
+        elif a == b:
+            issues.append(lead_fact(turn, move) + "原点评声称手数发生变化。")
+        else:
+            for label, gap in (("实战", a - b), ("备选|对照|改法", b - a)):
+                wrong = "少" if gap > 0 else "多"
+                if re.search(rf"(?:{label})(?:比(?:实战|备选|对照))?(?:余牌|还要|还需|要)?{wrong}了?[一二两三四五\d]+手", comparison):
+                    issues.append(lead_fact(turn, move) + "原点评写反了手数差。")
+    for label, plan in (("实战", actual_plan), ("对照", other_plan)):
+        if plan.get("leads") is None:
+            continue
+        claimed = re.findall(rf"{label}(?:余牌)?最少(?:还)?(?:需|要)(\d+)手", comparison)
+        if any(int(n) != plan["leads"] for n in claimed):
+            issues.append(lead_fact(turn, move) + "原点评写错了最少手数。")
+    if actual_plan:
+        for kind in ("顺子", "炸弹"):
+            kept = [s for s in actual_plan["kept"] if s.startswith(kind)]
+            lost = [s for s in actual_plan["lost"] if s.startswith(kind)]
+            # A statement about the alternative must not be attributed to the actual play.
+            specific = item["analysis"] + "。" + "。".join(re.findall(r"实战[^。]*", fields["contrast"]))
+            if kept and not lost and re.search(rf"(?<!不)(?<!未)拆(?:散|掉|开)了?(?:原有的?)?{kind}", specific):
+                issues.append(f"实战余牌仍可组成{'、'.join(kept)}，原点评称拆散了{kind}。")
     if len({item["analysis"].strip(), fields["contrast"], fields["lesson"]}) != 3:
         issues.append("实战理由、对照与练习重复，未能说明选择差异。")
     if re.search(r"(?:可|能|会|就|了|将|^)(?:必胜|稳赢|一定能赢|确保牌权|确保拿到牌权)", text):

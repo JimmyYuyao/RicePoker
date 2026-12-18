@@ -196,6 +196,23 @@ details p{padding:8px 0 0;line-height:1.75}
 #teachingNote h3.gold{color:var(--gold)}
 #tableRead{padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin:12px 0;line-height:1.7;color:#c5d8d4;font-size:13px}
 #tableRead b{color:var(--gold);margin-right:8px}
+#audit{font-size:13px;line-height:1.65;margin:12px 0;color:#cddee0;overflow-wrap:anywhere}
+#audit p{margin:5px 0}
+#audit .signal{border-left:3px solid var(--jade);padding-left:10px}
+#audit[data-code=disputed] .signal{border-color:#c8adf5;color:#ddc9ff}
+#audit[data-code=improve] .signal,#audit[data-code=consider] .signal{border-color:var(--gold)}
+#audit table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:12px;margin:8px 0}
+#audit td,#audit th{border-bottom:1px solid var(--line);text-align:right;padding:6px 4px}
+#audit th{font-weight:500;color:var(--ash)}
+#audit tr>:first-child{text-align:left}
+#audit .peak{color:var(--jade);font-weight:650}
+#audit .legend{display:grid;gap:5px;margin:12px 0 5px}
+#audit .legend b{display:inline-block;min-width:4.3em;color:var(--ash)}
+#audit small{display:block;color:var(--ash);font-size:12px}
+#audit details{margin:8px 0}
+#audit details summary{color:var(--gold)}
+.spot.disputed{background:#c8adf5}
+#verdict.disputed{color:#ddc9ff;background:#342843}
 #proof{margin:10px 0;font-size:12px;line-height:1.7}
 #proof ul{padding-left:17px;margin:6px 0}
 #proof li{margin-bottom:3px}
@@ -485,6 +502,7 @@ dialog::backdrop{background:#020b0bc4}
       <section class="panel analysis">
         <div class="between"><h2 class="flex"><span data-icon="bulb"></span><span id="analysisTitle">决策分析</span></h2><span id="verdict"></span></div>
         <div id="coachInfo" hidden></div>
+        <div id="audit" hidden></div>
         <p id="explain"></p>
         <section id="teachingNote" aria-live="polite" hidden>
           <div id="reason"></div>
@@ -569,19 +587,19 @@ const kind=p=>p?.action==="pass"?"过牌":(report.typeNames||{})[p?.declaredType
 const ranks={H:"♥",D:"♦",S:"♠",C:"♣"};
 const face=c=>c==="SJ"?"小王":c==="BJ"?"大王":ranks[c.slice(-1)]+c.slice(0,-1);
 const cardsOf=p=>p?.cards||[];
-const marked=t=>t.skippedFinish||(t.rating==="bad"&&t.legalCount>1);
+const marked=t=>t.verdict?["improve","disputed","consider"].includes(t.verdict.code):t.skippedFinish||(t.rating==="bad"&&t.legalCount>1);
 const pct=(n,total)=>(100*n/total).toFixed(1).replace(/\.0$/,"")+"%";
 const points=r=>100*(r.alternative.wins-r.actual.wins)/r.samples;
 const signed=n=>(n>0?"+":"")+Number(n.toFixed(2));
 const highlights=turns.filter(marked);
 const simulated=turns.length>0&&turns.every(t=>t.rollout?.samples);
 let index=0, onlyHighlights=false;
-const summary=report.summary||"";
+const summary=report.reviewSummary||report.summary||"";
 const llm=report.analysisProvider?.type==="llm";
 const coach=llm ? (report.analysisProvider.provider?.startsWith("deepseek") ? "DeepSeek" : "模型") : "";
 const teaching=llm&&report.analysisProvider.reviewVersion===2;
-const excellent=t=>!!t.coaching?.highlight&&!t.heldReview&&t.rating==="good"&&!marked(t)&&t.legalCount>1;
-const needsWork=t=>!!t.coaching&&!t.heldReview&&t.rating==="bad"&&t.legalCount>1;
+const excellent=t=>t.verdict?t.verdict.code==="excellent":!!t.coaching?.highlight&&!t.heldReview&&t.rating==="good"&&!marked(t)&&t.legalCount>1;
+const needsWork=t=>t.verdict?t.verdict.code==="improve":!!t.coaching&&!t.heldReview&&t.rating==="bad"&&t.legalCount>1;
 const sameMove=(a,b)=>!!a&&!!b&&kind(a)===kind(b)&&cardsOf(a).slice().sort().join()===cardsOf(b).slice().sort().join();
 const moveText=p=>[kind(p),...cardsOf(p).map(face)].join(" ");
 // Convert compact card codes only in displayed commentary, keeping original text intact.
@@ -611,7 +629,8 @@ function turnButton(parent,label,t){
 function lessonLinks(){
   document.body.classList.add("teaching");
   const lead=get("lessons"),cases=get("cases");
-  for(const [label,filter,color] of [["建议改进",needsWork,"gold"],["优质出牌",excellent,"jade"]]){
+  for(const [label,filter,color] of [["建议改进",needsWork,"gold"],["精彩出牌",excellent,"jade"],
+      ["策略分歧",t=>t.verdict?.code==="disputed",""],["值得推敲",t=>t.verdict?.code==="consider",""]]){
     const group=turns.filter(filter);
     if(!group.length)continue;
     cases.hidden=lead.hidden=false;
@@ -620,24 +639,17 @@ function lessonLinks(){
     const links=add(row,"div","","flex");
     for(const t of group)turnButton(links,"第 "+t.turn+" 手",t);
 
-    // Prefer corroborated comparisons only when both sources refer to the same action.
-    function support(t){
-      const r=t.rollout;
-      if(!r?.alternative||r.samples<32||!sameMove(r.move,t.coaching.move))return 0;
-      const metric=t.snapshot.finishOrder.length?"netLevels":"wins";
-      const gap=(r.alternative[metric]-r.actual[metric])/r.samples;
-      return Math.max(0,t.rating==="bad"?gap:-gap);
-    }
-    const pick=group.reduce((a,b)=>support(b)>support(a)?b:a);
+    if(!color)continue;
+    const pick=group.find(t=>report.practice?.some(p=>p.turn===t.turn))||group[0];
     const button=turnButton(lead,"",pick);
     button.classList.toggle("positive",excellent(pick));
     add(add(button,"b",label),"small","第 "+pick.turn+" 手");
-    add(button,"span",prose(pick.coaching.lesson));
+    add(button,"span",prose(pick.tableRead||pick.coaching?.lesson||pick.verdict?.reason||pick.analysis));
   }
   if(turns.some(excellent)){
     const foot=document.querySelector(".historyFoot");
     add(foot,"i","","spot excellent");
-    foot.append("优质出牌");
+    foot.append("精彩出牌");
   }
   get("overview").append(get("practice"));
 }
@@ -677,7 +689,7 @@ function header(){
     add(box,"b",n??"—",label==="重点回合"?"gold":"");
     add(box,"small",label);
   }
-  const scoring=llm?"由模型复核回看标记。":"规则分与最高分相差超过 20 分时建议回看。";
+  const scoring=report.verdictCounts?"重点包括建议改进、策略分歧和值得推敲。抽样每批至少 32 组，差距不足 5 个百分点或净升级 0.1 级时谨慎判断。限额内枚举优先。":"规则分与最高分相差超过 20 分时建议回看。";
   const rules=report.ruleset==="immediate"?"立即借风":"全过后借风";
   text("meta",[report.gameId,focus,rules+(report.rulesetInferred?"（旧谱推断）":""),
     report.analysisProvider?.model||"本地规则","自检修正 "+(report.qualityCheck?.fixed?.length||0)+" 处"].join("　·　")+"。"+scoring+"能走未走也标作重点。");
@@ -693,7 +705,7 @@ function header(){
     if(teaching)lessonLinks();
     document.title=coach+" · "+document.title;
     text("analysisTitle",coach+" 点评");
-    text("overviewTitle",coach+" 总评");
+    text("overviewTitle",report.reviewSummary?"本副复盘 · 核验后":coach+" 总评");
     const source=report.analysisProvider;
     const held=turns.filter(t=>t.heldReview);
     const mode=source.reused?"复用点评":"在线点评";
@@ -748,12 +760,12 @@ function renderRows(){
         if(/[HD]$/.test(c)||c==="BJ")elem.style.color="var(--red)";
       }
     }else add(content,"small",t.skippedFinish?"可以一手走完":t.partnerAhead?"搭档在前":"跟牌回合");
-    if(marked(t))add(b,"i","","spot");
+    if(marked(t))add(b,"i","",t.verdict?.code==="disputed"?"spot disputed":"spot");
     else if(excellent(t)){
       b.classList.add("excellent");
-      add(b,"i","","spot excellent").setAttribute("aria-label","优质出牌");
+      add(b,"i","","spot excellent").setAttribute("aria-label","精彩出牌");
     }
-    b.title="第 "+t.turn+" 手 · "+label+" "+t.cards.map(face).join(" ");
+    b.title="第 "+t.turn+" 手 · "+label+" "+t.cards.map(face).join(" ")+" "+(t.verdict?.label||"");
   });
 }
 function selectRow(){
@@ -891,6 +903,7 @@ function showStudy(t){
     (won?"的胜率差（百分点）。":"的平均净升级差。")+"小样本仅供对照。");
 }
 function compareMove(t){
+  if(t.study)return t.study.moves[1];
   if(t.policyStudy)return t.policyStudy.move;
   if(t.rollout)return t.rollout.move;
   if(t.coaching)return t.coaching.move;
@@ -918,6 +931,60 @@ function showVerification(t){
     text("verifyDetail","仅实战赢 "+actual+" 组 · 仅备选赢 "+alternative+" 组 · 胜负相同 "+(v.samples-actual-alternative)+" 组");
   }
 }
+function showAudit(t){
+  const box=get("audit"),s=t.study;
+  box.replaceChildren();
+  box.hidden=!s;
+  if(!s)return;
+  box.dataset.code=t.verdict.code;
+  add(box,"p",t.verdict.reason,"signal");
+  const names=["实战","备选",s.target===2?"教练对照":"另一出法"];
+  const extended=s.moves.length>2||s.enumeration;
+  if(extended){
+    const legend=add(box,"div","","legend");
+    s.moves.forEach((m,i)=>{
+      const line=add(legend,"div");
+      add(line,"b",names[i]);
+      line.append(moveText(m));
+    });
+  }
+  if(extended&&s.rows.length){
+    const table=add(box,"table");
+    const head=add(add(table,"thead"),"tr");
+    const won=s.metric==="wins";
+    add(head,"th",won?"本队胜场":"平均净升级");
+    s.moves.forEach((_,i)=>add(head,"th",names[i]));
+    const body=add(table,"tbody");
+    const labels={rollout:"初测",verification:"复验",policyStudy:"对照",exact:"枚举"};
+    for(const row of s.rows){
+      const line=add(body,"tr");
+      const policy=row.policy==="scoreNet"?"ScoreNet":"规则";
+      const cell=add(line,"td",labels[row.batch]+" · "+policy);
+      add(cell,"small",row.samples+" 组");
+      for(const value of row.values){
+        add(line,"td",won?value:signed(value/row.samples),value===Math.max(...row.values)?"peak":"");
+      }
+    }
+    if(s.leads.every(x=>x!=null)){
+      const line=add(body,"tr");
+      add(line,"td","最少余手");
+      s.leads.forEach(n=>add(line,"td",n));
+    }
+    add(box,"small","每行仅比较同组余牌，绿色为行内最高值。初测、复验与对照分别抽牌。");
+  }
+  if(s.enumeration){
+    const e=s.enumeration;
+    add(box,"small",e.completed?
+      "共 "+e.deals+" 种实体牌分配，按余量等可能枚举。未推测持牌习惯，结果取决于续打策略。":
+      "分配数超过 "+e.limit+" 组上限，本手未枚举。"+(s.rows.length?"仅显示抽样。":"未开启抽样。"));
+  }
+  if(s.leadFact)add(box,"p",s.leadFact);
+  if(t.heldReview?.coaching?.facts?.length){
+    const detail=add(box,"details");
+    add(detail,"summary","核对原点评所选的"+moveText(s.moves[s.target]));
+    for(const fact of t.heldReview.coaching.facts)add(detail,"p",fact);
+  }
+}
 function explainDecision(t,other){
   const note=t.coaching;
   const local=get("tableRead");
@@ -940,22 +1007,23 @@ function explainDecision(t,other){
   const facts=proof.querySelector("ul");
   facts.replaceChildren();
   for(const fact of note.facts||[])add(facts,"li",fact);
-  const bad=t.rating==="bad";
-  add(reason,"h3",bad?"问题在哪":excellent(t)?"好在哪里":"这样打的理由",bad?"gold":"jade");
+  const bad=needsWork(t);
+  add(reason,"h3",bad?"问题在哪":excellent(t)?"好在哪里":marked(t)?"教练观点":"这样打的理由",bad?"gold":"jade");
   add(reason,"p",prose(t.analysis));
   add(contrast,"h3",bad?"建议改法":"换一种打法");
   add(contrast,"b",moveText(note.move)+" · 剩 "+(t.snapshot.hand.length-cardsOf(note.move).length)+" 张");
   add(contrast,"p",prose(note.contrast));
   if(other&&!sameMove(other,note.move)){
-    add(contrast,"small","牌桌试打的备选是"+moveText(other)+"，下方模拟数字仅对应牌桌两种走法。");
+    add(contrast,"small","牌桌备选是"+moveText(other)+(t.study?.rows.length?"，教练对照另列在上方同牌比较中。":"，教练选择了另一种出法。"));
   }
-  add(lesson,"h3","下次判断");
+  add(lesson,"h3",t.verdict?.code==="disputed"?"教练建议 · 仍有分歧":"下次判断");
   add(lesson,"p",prose(note.lesson));
 }
 function analysis(t,other){
   const r=t.rollout;
   showVerification(t);
   showStudy(t);
+  showAudit(t);
   explainDecision(t,other);
   for(const el of document.querySelectorAll("#practice button,#revised button,#cases button,#lessons button")){
     el.setAttribute("aria-current",String(el.dataset.turn===String(t.turn)));
@@ -964,9 +1032,10 @@ function analysis(t,other){
   const coachChoice=t.coaching&&!t.policyStudy&&!r;
   text("choiceTitle",!other?"唯一动作":coachChoice?(needsWork(t)?"教练建议":"教练对照"):
     title==="ScoreNet"?"ScoreNet 建议":title==="规则"?"规则建议":"规则备选");
-  text("verdict",t.skippedFinish?"能走未走":t.onlyPass?"只能过牌":t.legalCount===1?"唯一动作":
-    needsWork(t)?"建议改进":excellent(t)?"优质出牌":marked(t)?"建议回看":"常规选择");
+  text("verdict",t.verdict?.label||(t.skippedFinish?"能走未走":t.onlyPass?"只能过牌":t.legalCount===1?"唯一动作":
+    needsWork(t)?"建议改进":excellent(t)?"精彩出牌":marked(t)?"建议回看":"常规选择"));
   get("verdict").classList.toggle("review",marked(t));
+  get("verdict").classList.toggle("disputed",t.verdict?.code==="disputed");
   const info=[];
   const same=t.shadow&&kind(t.shadow)===kind(t)&&cardsOf(t.shadow).slice().sort().join()===t.cards.slice().sort().join();
   if(!llm&&t.shadow&&other){
